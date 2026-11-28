@@ -71,7 +71,7 @@ public class Task {
     private void requireState(TaskState expectedState) {
         if (state != expectedState) {
             throw new IllegalStateException(
-                    "Expected" + expectedState + " but was " + state);
+                    "Expected " + expectedState + " but was " + state);
         }
     }
 
@@ -86,5 +86,9 @@ public class Task {
 
     public TaskState getState() {
         return state;
+    }
+
+    public int getPriority(){
+        return priority;
     }
 }
