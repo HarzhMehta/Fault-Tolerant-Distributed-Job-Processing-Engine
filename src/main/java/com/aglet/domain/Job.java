@@ -55,6 +55,34 @@ public class Job {
         completedAt = Instant.now();
     }
 
+    public void addTask(Task task) {
+        if (state != JobState.CREATED) {
+            throw new IllegalStateException(
+                    "Tasks can only be added to a job in CREATED state");
+        }
+        if (!jobId.equals(task.getJobId())) {
+            throw new IllegalArgumentException(
+                    "Task belongs to a different job: " + task.getTaskId());
+        }
+        tasks.add(task);
+    }
+
+    public List<Task> getTasks() {
+        return List.copyOf(tasks);
+    }
+
+    public UUID getJobId() {
+        return jobId;
+    }
+
+    public JobState getState() {
+        return state;
+    }
+
+    public String getFailureReason() {
+        return failureReason;
+    }
+
     private void requireState(JobState expectedState) {
         if (state != expectedState) {
             throw new IllegalStateException(

@@ -64,6 +64,20 @@ public class TaskGraph {
                 dependents.getOrDefault(taskId, Set.of()));
     }
 
+    public Task getTask(UUID taskId) {
+        Task task = tasks.get(taskId);
+
+        if (task == null) {
+            throw new IllegalArgumentException("Unknown task: " + taskId);
+        }
+
+        return task;
+    }
+
+    public int getTaskCount() {
+        return tasks.size();
+    }
+
     public boolean arePrerequisitesCompleted(UUID taskId) {
         Set<UUID> prerequisiteIds = prerequisites.get(taskId);
 

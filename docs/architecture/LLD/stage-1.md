@@ -198,8 +198,9 @@ Responsibilities:
 - Produce the final job result when the job's required tasks complete.
 - Ensure aggregation is safe when results arrive concurrently.
 
-The aggregation strategy is workload-specific, but the aggregation boundary
-belongs to the engine.
+Stage 1 returns an immutable map from task ID to result. The aggregator runs
+only after all required tasks have completed successfully. Workload-specific
+combination of these results remains outside the engine.
 
 ### 4.9 In-Memory State
 
@@ -256,6 +257,12 @@ Phase 1 uses basic retry tracking:
 - A failed task may return to `PENDING` when the limit is not reached.
 - A task becomes terminally `FAILED` when no attempt remains.
 - The failure reason from the most recent failed attempt is retained.
+- The initial Stage 1 configuration uses three total attempts, including the
+  initial attempt.
+- Every workload-handler exception is retryable in Stage 1.
+- When a task exhausts its attempts, the scheduler submits no further work,
+  allows already-running tasks to finish, and fails the job.
+- Tasks that were not yet running remain `PENDING` when the job fails.
 
 Retry policy classification, exponential backoff, jitter, leases, and
 fencing tokens are deferred to later stages.

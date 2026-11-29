@@ -8,7 +8,7 @@ public class ReadyQueue {
     private final  PriorityBlockingQueue<Task> queue;
     
     public ReadyQueue(){
-        this.queue = new PriorityBlockingQueue<>(
+        this.queue = new PriorityBlockingQueue<>(11,
         Comparator.comparingInt(Task::getPriority)
                 .thenComparing(Task::getTaskId));
     }
