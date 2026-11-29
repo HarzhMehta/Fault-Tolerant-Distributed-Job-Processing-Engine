@@ -80,6 +80,10 @@ public class Task {
         return taskId;
     }
 
+    public UUID getJobId() {
+        return jobId;
+    }
+
     public List<UUID> getDependencies() {
         return dependencies;
     }
@@ -90,5 +94,21 @@ public class Task {
 
     public int getPriority(){
         return priority;
+    }
+
+    public Object getInput() {
+        return input;
+    }
+
+    public Object getResult() {
+        return result;
+    }
+
+    public int getAttemptCount() {
+        return attemptCount;
+    }
+
+    public String getFailureReason() {
+        return failureReason;
     }
 }
