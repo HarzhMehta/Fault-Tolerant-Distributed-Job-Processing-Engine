@@ -1,6 +1,6 @@
 # Aglet
 
-A project I wanted to build for fun.
+A project I wanted to build for learning & fun.
 
 ## Index
 
@@ -15,7 +15,8 @@ A project I wanted to build for fun.
   - [8. Project Stages and Learning Resources](#8-project-stages-and-learning-resources)
   - [9. Success Criteria](#9-success-criteria)
   - [10. Non-Goals](#10-non-goals)
-  - [11. Final Deliverables](#12-final-deliverables)
+  - [11. Final Deliverables](#11-final-deliverables)
+- [Future Scope I Wanna Try](#future-scope-i-wanna-try)
 
 ## Project Definition
 
@@ -30,7 +31,7 @@ The first supported workload will process large CSV transaction files. Document 
 This project has two goals:
 
 1. Build a strong distributed-systems project with reproducible, measurable results.
-2. Learn computer science fundamentals by first implementing simplified internals and then using production tools that solve the same problems.
+2. Learn system design and distributed systems by designing, integrating, testing, and understanding established tools in a working project.
 
 This document defines the project and its intended behaviour. It does not define its HLD, LLD, APIs, database schema or class structure. Those will be designed separately during the learning journey.
 
@@ -160,20 +161,18 @@ It will not claim exactly-once execution. A task may execute more than once, but
 
 ### 6. Learning and Implementation Principle
 
-The project will follow this sequence:
+> Define the need → study the relevant concept → design the solution → use and test the appropriate tool → reflect on its guarantees and trade-offs.
 
-> Learn the concept → implement a simplified version → test it → use the production tool → compare both approaches.
+For the core project, I’ll use established tools such as PostgreSQL and
+RabbitMQ while focusing on designing, integrating, testing, and understanding
+the system built around them. My separate from-scratch learning experiments
+are listed under [Future Scope I Wanna Try](#future-scope-i-wanna-try).
 
-Examples:
-
-- Implement an in-memory priority queue before using RabbitMQ.
-- Implement a small append-only log before using PostgreSQL WAL-backed persistence.
-- Implement a small B+ tree before relying on PostgreSQL indexes.
-- Implement a simple TCP client and server before using gRPC.
-- Implement basic retry and heartbeat logic manually before using framework abstractions.
-- Build a Raft simulator before considering coordinator replication.
-
-These internal implementations are educational. They will not be presented as replacements for PostgreSQL, RabbitMQ or established distributed-systems libraries.
+The existing Stage 1 single-process engine is a completed learning prototype
+for practicing Java, state machines, DAGs, queues, and threads. It is not the
+production runtime for the distributed core. Any future from-scratch
+experiments will be kept separate from the core implementation and will not be
+presented as replacements for established tools.
 
 ---
 
@@ -195,25 +194,31 @@ Java is selected because it provides:
 
 C++ may later be used for an optional high-performance worker, but it is not required for the main engine.
 
-#### Core Tooling
+#### Core Project Tooling
 
 - Java 21
 - Maven
 - JUnit 5
 - Testcontainers
-- JMH
 - GitHub Actions
 
-#### Production-Stage Infrastructure
+#### Core Project Infrastructure
 
 - gRPC and Protocol Buffers for communication
 - PostgreSQL for authoritative job and task state
 - RabbitMQ for task-delivery messages
 - MinIO for large inputs and results
+- Docker Compose for local development and multi-service runs
+
+The HLD will confirm which communication paths and infrastructure are needed
+for the system. Add infrastructure only when a defined requirement calls
+for it.
+
+#### Later Observability and Evaluation Tools
+
 - OpenTelemetry for instrumentation
 - Prometheus for metrics
 - Grafana for dashboards
-- Docker Compose for local distributed deployment
 
 Kubernetes and a complex frontend are outside the initial scope.
 
@@ -236,243 +241,86 @@ This means RabbitMQ can lose or duplicate a message without losing or corrupting
 
 ### 8. Project Stages and Learning Resources
 
-The listed resources are intentionally limited. Study only the relevant sections needed for the current stage.
+The resources below are learning references; study relevant concepts as each
+phase reaches them. The phases sequence work toward the complete Aglet project
+described in this document; they do not reduce its intended scope. The core
+project will use established tools directly rather than first rebuilding
+their internals.
 
-#### Stage 1 Java OOP and Data Structures
+#### Completed: Stage 1 Learning Prototype
 
-Build:
-
-- Job and task models
-- Task state machine
-- Workload-handler interface
-- In-memory priority queue
-- DAG validation
-- Single-process execution
-- Thread pool
+The first single-process prototype practices Java domain modeling, task state
+transitions, DAG validation, priority ordering, and thread-pool execution. It
+is a learning artifact, not the distributed core runtime.
 
 Study:
 
-- Classes, interfaces, records, composition and inheritance
-- Heap-based priority queues
-- Hash maps
-- Graph traversal
-- Topological sorting
+- Classes, interfaces, records, composition, and inheritance
+- Heap-based priority queues, hash maps, graph traversal, and topological sorting
 - Thread safety
 
 Resources:
 
 - [Official Java OOP tutorials](https://dev.java/learn/language/oop/)
-- [MIT 6.006 Algorithms](https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/lecture-videos/) — watch only hashing, binary trees, heaps, BFS, DFS and topological sorting
-- [Refactoring Guru Design Patterns](https://refactoring.guru/design-patterns) — initially read Strategy, State and Factory Method only
+- [MIT 6.006 Algorithms](https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/lecture-videos/) — hashing, binary trees, heaps, BFS, DFS, and topological sorting
+- [Refactoring Guru Design Patterns](https://refactoring.guru/design-patterns) — Strategy, State, and Factory Method
+
+#### Core Phase 1: Project Requirements
+
+- Define the project's functional and non-functional requirements, workloads,
+  operational assumptions, and measurable success criteria.
+- Sequence the complete set of planned capabilities into implementation phases.
+- Identify dependencies and risks without removing planned project behavior
+  from scope.
 
 Deliverable:
 
-> A single-process engine that executes a DAG of tasks using multiple threads.
-
----
-
-#### Stage 2 Operating Systems and Concurrency
-
-Build:
-
-- Worker processes
-- Thread pools
-- Bounded queues
-- Graceful shutdown
-- Task cancellation
-- Synchronization
-- File-backed task journal
+> Agreed project requirements, implementation sequence, and measurable
+> acceptance criteria.
 
 Study:
 
-- Processes and threads
-- Context switching
-- Locks and condition variables
-- Producer-consumer problem
-- Deadlocks
-- File systems
-- I/O
-- Crash recovery basics
+- Requirement clarification and capacity estimation
+- Failure modes, service boundaries, and measurable acceptance criteria
+- Stateless and stateful components, queues, caching, and load balancing
+- State machines, SOLID, and the Strategy and State patterns
 
-Resources:
+#### Core Phase 2: HLD and LLD
 
-- [Operating Systems Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) — read the Process, Concurrency and Persistence introductions
-- Java concurrency sections from [Dev.java](https://dev.java/learn/)
-
-Deliverable:
-
-> A local multi-process version that survives worker-process termination.
-
----
-
-#### Stage 3 Database Internals
-
-Build simplified versions of:
-
-- Slotted data page
-- Buffer pool
-- Hash index
-- B+ tree
-- Append-only log
-- Write-ahead log
-- Checkpoint and recovery
-- Transaction experiment
-
-These may live in a separate learning-labs module.
-
-Study:
-
-- Disk pages
-- Buffer management
-- B+ trees
-- WAL
-- ACID
-- Isolation levels
-- Locks and MVCC
-- Query indexes
-
-Resources:
-
-- [CMU 15-445 Database Systems](https://15445.courses.cs.cmu.edu/) — study storage, buffer pools, indexes, transactions, concurrency and recovery
-- [PostgreSQL Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
-- [PostgreSQL WAL](https://www.postgresql.org/docs/current/wal-intro.html)
+- Design the coordinator, workers, persistence, messaging, and object-storage
+  boundaries.
+- Define job and task lifecycles, data flow, APIs/messages, persistence needs,
+  and failure behavior.
+- Decide how PostgreSQL state changes stay consistent with RabbitMQ messages.
+- Maintain an overall architecture and detail the HLD/LLD for the next
+  implementation phase.
+- Record important choices and alternatives before implementation.
 
 Deliverable:
 
-> A file-backed Aglet prototype plus isolated implementations of B+ tree and WAL concepts.
-
-The production engine will later use PostgreSQL instead of the educational database.
-
----
-
-#### Stage 4 Computer Networks
-
-Build:
-
-- Simple TCP coordinator-worker communication
-- Message framing
-- Request identifiers
-- Timeouts
-- Heartbeats
-- Connection recovery
-- Simulated latency and packet loss
-
-Study:
-
-- TCP and UDP
-- Sockets
-- Packet framing
-- Reliability
-- Flow and congestion control
-- DNS
-- RPC
-- Timeouts
-- Backpressure
+> Reviewed architecture and implementation-level design, with unresolved
+> decisions made explicit.
 
 Resources:
 
-- [Beej’s Guide to Networking Concepts](https://beej.us/guide/bgnet0/)
-- [Stanford CS144](https://web.stanford.edu/class/cs144/) — focus on reliability, TCP and congestion control
-- [Beej’s Guide to Network Programming](https://beej.us/guide/bgnet/) — use for socket-level understanding
+- *Designing Data-Intensive Applications* — selected chapters on data models,
+  replication, partitioning, and distributed-system failures
+- [AWS Builders Library](https://aws.amazon.com/builders-library/) — timeouts,
+  retries, and backoff with jitter
+- [Refactoring Guru](https://refactoring.guru/design-patterns) — patterns
+  relevant to the design
+
+#### Core Phase 3: Development Foundation
+
+- Set up the Java 21 build, automated tests, and local development workflow.
+- Run PostgreSQL and RabbitMQ locally, using Docker Compose where appropriate.
+- Add database migrations and configuration for local development.
+- Add MinIO and other infrastructure according to the agreed architecture.
 
 Deliverable:
 
-> Separate coordinator and worker processes communicating over a manually implemented TCP protocol.
-
-The production version will later replace this protocol with gRPC.
-
----
-
-#### Stage 5 System Design HLD and LLD
-
-Create separately:
-
-- Functional requirements
-- Non-functional requirements
-- Capacity assumptions
-- High-level architecture
-- Component responsibilities
-- Job and task state machines
-- API and message contracts
-- Database schema
-- Class and interface design
-- Failure-handling rules
-- Architecture decision records
-
-Study:
-
-- Requirement clarification
-- Capacity estimation
-- Component boundaries
-- Stateless and stateful services
-- Queues and backpressure
-- Caching
-- Load balancing
-- State machines
-- SOLID
-- Strategy and State patterns
-
-Resources:
-
-- Designing Data-Intensive Applications — selected chapters on data models, replication, partitioning and distributed-system failures
-- [AWS Builders Library](https://aws.amazon.com/builders-library/) — read “Timeouts, retries and backoff with jitter”
-- [Refactoring Guru](https://refactoring.guru/design-patterns) for the patterns actually used in the LLD
-
-Deliverable:
-
-> Reviewed HLD and LLD documents before production infrastructure is integrated.
-
----
-
-#### Stage 6 Distributed Systems Reliability
-
-Build:
-
-- Worker registration
-- Heartbeats
-- Task leases
-- Lease expiration
-- Fencing tokens
-- Idempotency keys
-- Retry with exponential backoff and jitter
-- Dead-letter handling
-- Worker capability matching
-- Coordinator restart recovery
-
-Study:
-
-- Partial failure
-- Failure detectors
-- At-least-once delivery
-- Idempotency
-- Logical clocks
-- Leases
-- Replication
-- Consistency
-- Consensus
-- Split brain
-
-Resources:
-
-- [Martin Kleppmann’s Distributed Systems lectures](https://www.youtube.com/watch?v=UEAMfLPZZhE) — focus on RPC, failures, time, replication and consensus
-- [MIT 6.5840 Distributed Systems](https://pdos.csail.mit.edu/6.5840/) — use the MapReduce and Raft material as references, not as another complete course
-- [Raft paper](https://raft.github.io/raft.pdf) — read when implementing the optional simulator
-
-Deliverable:
-
-> A distributed prototype that recovers from worker and coordinator failures without losing workflow state.
-
----
-
-#### Stage 7 Production Tools
-
-Replace or complement educational components with:
-
-- gRPC for communication
-- PostgreSQL for durable state
-- RabbitMQ for message delivery
-- MinIO for object storage
-- Docker Compose for deployment
+> A reproducible local environment with the application connected to its initial
+> infrastructure.
 
 Resources:
 
@@ -480,93 +328,117 @@ Resources:
 - [RabbitMQ Java Tutorials](https://www.rabbitmq.com/tutorials/tutorial-one-java)
 - [PostgreSQL Documentation](https://www.postgresql.org/docs/current/)
 
+#### Core Phase 4: Durable Job Submission
+
+- Accept a CSV job request.
+- Store job and task state in PostgreSQL.
+- Plan CSV partitions into task definitions.
+- Store large input files in object storage if required by the agreed design.
+
 Deliverable:
 
-> A reproducible multi-service deployment running the CSV workload.
-
----
-
-#### Stage 8 Scheduling and Backpressure
-
-Implement and compare:
-
-- FIFO scheduling
-- Priority scheduling
-- Least-loaded worker selection
-- Capability-aware scheduling
-- Fair-share scheduling
-- Batched task assignment
-- Queue limits
-- Admission control
+> A submitted job and its planned tasks survive an application restart.
 
 Study:
 
-- Scheduling algorithms
-- Fairness
-- Starvation
-- Queueing
-- Backpressure
-- Overload
-- Retry storms
+- Database transactions, isolation, indexes, and schema migrations
+- CSV partitioning and deterministic aggregation
 
-Resource:
+#### Core Phase 5: Distributed Task Execution
 
-- [AWS Builders Library](https://aws.amazon.com/builders-library/) — read the articles on retries, overload and dependency isolation
+- Publish task assignments through RabbitMQ.
+- Run workers as separate processes that execute the CSV workload.
+- Persist task outcomes and aggregate successful results.
+- Expose job status and its final result.
 
 Deliverable:
 
-> A benchmark comparing at least three scheduling strategies.
+> A complete CSV job can be processed by the coordinator and one or more
+> independent workers.
 
----
+Study:
 
-#### Stage 9 Observability and Evaluation
+- Processes and threads, producer-consumer patterns, graceful shutdown, and
+  synchronization
+- RPC, message delivery, acknowledgments, timeouts, and backpressure
 
-Instrument:
+#### Core Phase 6: Reliability
 
-- Metrics
-- Structured logs
-- Distributed traces
-- Queue depth
-- Task duration
-- Worker utilization
-- Retry counts
-- Failure counts
-- Recovery time
-- Database latency
+- Define retry limits and message acknowledgment behavior.
+- Handle duplicate delivery safely and make task results idempotent.
+- Recover unfinished work after worker or coordinator restarts.
+- Add worker registration, heartbeats, lease expiration, and worker capability
+  matching.
+- Implement cancellation, backpressure, dead-letter handling, and the other
+  reliability capabilities defined by the project requirements.
+
+Deliverable:
+
+> Demonstrated behavior for the selected worker and coordinator failure cases.
+
+Study:
+
+- Partial failure, failure detectors, at-least-once delivery, idempotency,
+  leases, fencing, and consistency
 
 Resources:
 
-- [Google SRE Monitoring Distributed Systems](https://sre.google/resources/book-update/monitoring-distributed-systems/)
+- [Martin Kleppmann’s Distributed Systems lectures](https://www.youtube.com/watch?v=UEAMfLPZZhE) — RPC, failures, time, replication, and consensus
+- [MIT 6.5840 Distributed Systems](https://pdos.csail.mit.edu/6.5840/) — MapReduce and Raft material
+- [AWS Builders Library](https://aws.amazon.com/builders-library/) — retries,
+  overload, and dependency isolation
+
+#### Core Phase 7: Scheduling, Workloads, and Extensions
+
+- Implement and evaluate FIFO, priority, least-loaded, capability-aware, and
+  fair-share scheduling, plus batching, queue limits, and admission control.
+- Extend the workload system with OCR/document extraction and LLM-inference
+  handlers, model-aware worker capabilities, model caching, request batching,
+  and large-result storage.
+- Preserve the shared execution, persistence, and recovery behavior across
+  workloads.
+
+Deliverable:
+
+> Planned workload types and scheduling capabilities run on the Aglet engine.
+
+Study:
+
+- Scheduling algorithms, fairness, starvation, queueing, overload, and retry
+  storms
+
+Resource:
+
+- [AWS Builders Library](https://aws.amazon.com/builders-library/) — retries,
+  overload, and dependency isolation
+
+#### Core Phase 8: Verification and Evaluation
+
+- Test the end-to-end system with a reproducible CSV dataset.
+- Compare distributed results with a trusted sequential result.
+- Exercise failure cases and record known limitations.
+- Add metrics, logs, traces, and benchmarks as the system's needs justify them.
+- Track queue depth, task duration, worker utilization, retries, failures,
+  recovery time, and database latency.
+
+Deliverable:
+
+> A reproducible demonstration and evidence that the project meets its
+> criteria.
+
+Resources:
+
+- [Google SRE: Monitoring Distributed Systems](https://sre.google/resources/book-update/monitoring-distributed-systems/)
 - [OpenTelemetry Observability Primer](https://opentelemetry.io/docs/concepts/observability-primer/)
 - [Official JMH samples](https://github.com/openjdk/jmh/tree/master/jmh-samples)
-
-Deliverable:
-
-> A Grafana dashboard and reproducible benchmark report.
-
----
-
-#### Stage 10 AI Workload Extension
-
-Add:
-
-- Document-processing job planner
-- OCR or extraction handler
-- LLM-inference handler
-- Model-aware worker capabilities
-- Model caching
-- Request batching
-- Large-result storage
-
-The existing scheduling, retry, persistence and recovery engine should work without redesign.
-
-Deliverable:
-
-> Process a document collection through the same engine used for CSV jobs.
 
 ---
 
 ### 9. Success Criteria
+
+These goals apply to the complete project and will be delivered incrementally.
+Each implementation phase will define measurable acceptance criteria that
+contribute to them.
 
 #### Functional Correctness
 
@@ -647,7 +519,7 @@ The repository should contain:
 
 #### Learning Success
 
-The project is successful only when I can explain:
+For the core project, I should be able to explain:
 
 - Why at-least-once execution was selected
 - Why exactly-once execution is difficult
@@ -656,10 +528,9 @@ The project is successful only when I can explain:
 - How leases and fencing tokens work
 - Why PostgreSQL owns state instead of RabbitMQ
 - How transactions protect task transitions
-- How B+ trees and indexes improve scheduler queries
+- How database transactions and indexes support the system
 - Where backpressure is applied
 - What limits horizontal scaling
-- When consensus is required
 - Which guarantees Aglet does and does not provide
 
 ---
@@ -685,13 +556,70 @@ The initial project will not:
 - Java source repository
 - CSV transaction workload
 - Distributed coordinator and workers
-- Educational queue, B+ tree, WAL and TCP implementations
 - PostgreSQL and RabbitMQ integration
 - Automated failure tests
-- Prometheus and Grafana dashboard
+- Observability dashboards as the project reaches that phase
 - Benchmark harness and results
 - Architecture decision records
 - HLD and LLD documents created during development
 - Technical report and demonstration
-- Optional document and LLM-inference workload
+- Planned document-processing and LLM-inference workloads
 - Resume bullets supported by measured results
+
+## Future Scope I Wanna Try
+
+Due to time constraints, I’m keeping these internal, from-scratch
+implementations out of the core project for now. They were originally driven
+by my personal curiosity, and I intend to try them later as separate learning
+exercises. The core project will use established tools; these experiments are
+for learning how similar ideas work internally.
+
+### Operating Systems and Concurrency Experiments
+
+- Build a local worker-process prototype with bounded queues, synchronization,
+  graceful shutdown, cancellation, and a file-backed task journal.
+- Explore processes, threads, context switching, locks, condition variables,
+  producer-consumer patterns, deadlocks, filesystems, I/O, and crash recovery.
+
+Resources:
+
+- [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) — Process, Concurrency, and Persistence introductions
+- [Dev.java](https://dev.java/learn/) — Java concurrency
+
+### Database Internals Experiments
+
+- Build a slotted data page, buffer pool, hash index, B+ tree, append-only log,
+  write-ahead log, checkpoint/recovery flow, and transaction experiment.
+- Study disk pages, buffer management, ACID, isolation levels, locks, MVCC, and
+  query indexes.
+
+Resources:
+
+- [CMU 15-445 Database Systems](https://15445.courses.cs.cmu.edu/) — storage,
+  buffer pools, indexes, transactions, concurrency, and recovery
+- [PostgreSQL Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
+- [PostgreSQL WAL](https://www.postgresql.org/docs/current/wal-intro.html)
+
+### Networking and Messaging Internals Experiments
+
+- Build a simple TCP coordinator-worker protocol with message framing, request
+  IDs, timeouts, heartbeats, and connection recovery.
+- Simulate latency and packet loss; experiment with a simple message broker.
+- Study TCP/UDP, sockets, reliability, flow/congestion control, DNS, RPC, and
+  backpressure.
+
+Resources:
+
+- [Beej’s Guide to Networking Concepts](https://beej.us/guide/bgnet0/)
+- [Stanford CS144](https://web.stanford.edu/class/cs144/) — reliability, TCP,
+  and congestion control
+- [Beej’s Guide to Network Programming](https://beej.us/guide/bgnet/)
+
+### Consensus Experiment
+
+- Build a Raft simulator to explore consensus after studying distributed
+  failures, replication, and consistency.
+
+Resource:
+
+- [Raft paper](https://raft.github.io/raft.pdf)
