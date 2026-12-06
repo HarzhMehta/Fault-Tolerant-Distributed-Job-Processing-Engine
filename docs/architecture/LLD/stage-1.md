@@ -1,5 +1,6 @@
 # Stage 1 Low-Level Design: Single-Process Engine
 
+This phase 1 thing was initial dev i did for my understanding 
 ## 1. Design Intent
 
 This document refines the [Stage 1 HLD](../HLD/stage-1.md) into a set of

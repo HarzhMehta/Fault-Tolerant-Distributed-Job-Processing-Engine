@@ -26,7 +26,7 @@ A fault-tolerant distributed job-processing engine written primarily in Java.
 
 A user submits a large piece of work called a *job*. Aglet divides the job into smaller **tasks**, distributes those tasks across multiple worker processes, tracks their execution, retries failures and combines the results.
 
-The first supported workload will process large CSV transaction files. Document processing and AI inference will be added later as workload plug-ins.
+The first supported workload will process large CSV transaction files. Document processing and AI inference may be added later as built-in workload modules.
 
 This project has two goals:
 
@@ -204,15 +204,17 @@ C++ may later be used for an optional high-performance worker, but it is not req
 
 #### Core Project Infrastructure
 
-- gRPC and Protocol Buffers for communication
+- REST for the client-facing API
 - PostgreSQL for authoritative job and task state
-- RabbitMQ for task-delivery messages
-- MinIO for large inputs and results
+- RabbitMQ for asynchronous planning, task assignment, and result messages
+- MongoDB GridFS for large inputs and results
+- etcd as the coordinator-election authority
 - Docker Compose for local development and multi-service runs
 
-The HLD will confirm which communication paths and infrastructure are needed
-for the system. Add infrastructure only when a defined requirement calls
-for it.
+The worker claim and heartbeat transport, PostgreSQL failover manager, and
+exact local Docker profiles remain design details to settle. The HLD records
+the current architecture choices and calls out unresolved decisions rather
+than treating every listed technology as a finalized implementation detail.
 
 #### Later Observability and Evaluation Tools
 
@@ -222,11 +224,10 @@ for it.
 
 Kubernetes and a complex frontend are outside the initial scope.
 
-#### RabbitMQ’s Role
+#### State and Messaging Roles
 
-RabbitMQ will transport task-assignment messages. It will not be the source of truth.
-
-PostgreSQL will remain authoritative for:
+RabbitMQ transports planning requests, task assignments, and worker results;
+it is not the source of truth. PostgreSQL remains authoritative for:
 
 - Job state
 - Task state
@@ -235,7 +236,10 @@ PostgreSQL will remain authoritative for:
 - Result references
 - Workflow completion
 
-This means RabbitMQ can lose or duplicate a message without losing or corrupting the job.
+PostgreSQL transactions and an outbox relay publish durable work to RabbitMQ.
+Messages may be delivered more than once, so consumers and task results must
+be idempotent. Large file contents are stored in GridFS and messages carry
+artifact references rather than file bytes or credentials.
 
 ---
 
@@ -315,7 +319,8 @@ Resources:
 - Set up the Java 21 build, automated tests, and local development workflow.
 - Run PostgreSQL and RabbitMQ locally, using Docker Compose where appropriate.
 - Add database migrations and configuration for local development.
-- Add MinIO and other infrastructure according to the agreed architecture.
+- Add MongoDB/GridFS and other infrastructure according to the agreed
+  architecture.
 
 Deliverable:
 
@@ -333,7 +338,8 @@ Resources:
 - Accept a CSV job request.
 - Store job and task state in PostgreSQL.
 - Plan CSV partitions into task definitions.
-- Store large input files in object storage if required by the agreed design.
+- Store large input files in GridFS and keep artifact references in job/task
+  state.
 
 Deliverable:
 

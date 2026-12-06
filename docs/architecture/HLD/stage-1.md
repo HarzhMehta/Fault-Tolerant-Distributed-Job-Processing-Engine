@@ -1,4 +1,5 @@
 # Stage 1 High-Level Design: Single-Process Engine
+This phase 1 thing was initial dev i did for my understanding 
 
 ## 1. Purpose
 
