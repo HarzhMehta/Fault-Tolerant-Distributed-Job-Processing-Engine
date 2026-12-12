@@ -1,45 +1,223 @@
 package com.aglet.api;
 
-import com.sun.net.httpserver.HttpServer;
+import com.aglet.artifact.GridFsArtifactStore;
+import com.aglet.persistence.JobRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.mongodb.MongoException;
 import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-public class ApiServer {
+public final class ApiServer {
+    private static final Logger LOGGER =
+        Logger.getLogger(ApiServer.class.getName());
+    private static final String CSV_WORKLOAD = "csv-transactions";
+    private static final int MAX_JSON_REQUEST_BYTES = 1_048_576;
+
+    private final HttpServer server;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JobRepository jobRepository;
+    private final GridFsArtifactStore artifactStore;
+
+    private ApiServer(
+        HttpServer server,
+        JobRepository jobRepository,
+        GridFsArtifactStore artifactStore
+    ) {
+        this.server = server;
+        this.jobRepository = jobRepository;
+        this.artifactStore = artifactStore;
+        server.createContext("/health", this::handleHealth);
+        server.createContext("/jobs", this::handleJobs);
+        server.createContext("/artifacts", this::handleArtifacts);
+    }
+
     public static void main(String[] args) throws IOException {
-        HttpServer server = HttpServer.create(
+        JobRepository jobRepository = JobRepository.fromEnvironment();
+        GridFsArtifactStore artifactStore = new GridFsArtifactStore();
+        HttpServer httpServer = HttpServer.create(
             new InetSocketAddress("127.0.0.1", 8080),
             0
         );
+        ApiServer apiServer = new ApiServer(
+            httpServer,
+            jobRepository,
+            artifactStore
+        );
 
-        server.createContext("/health", exchange -> {
-            sendJson(exchange, 200, "{\"status\":\"ok\"}");
-        });
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            httpServer.stop(0);
+            artifactStore.close();
+        }));
 
-        server.createContext("/jobs", exchange -> {
-            if (!"/jobs".equals(exchange.getRequestURI().getPath())) {
-                sendJson(exchange, 404, "{\"error\":\"Not Found\"}");
-                return;
-            }
-
-            if (!"POST".equals(exchange.getRequestMethod())) {
-                exchange.getResponseHeaders().set("Allow", "POST");
-                sendJson(exchange, 405, "{\"error\":\"Method Not Allowed\"}");
-                return;
-            }
-
-            sendJson(
-                exchange,
-                501,
-                "{\"error\":\"Not Implemented\","
-                    + "\"message\":\"Job submission requires JSON parsing "
-                    + "and PostgreSQL persistence.\"}"
-            );
-        });
-
-        server.start();
+        httpServer.start();
         System.out.println("Server started at http://127.0.0.1:8080");
+    }
+
+    private void handleHealth(HttpExchange exchange) throws IOException {
+        sendJson(exchange, 200, "{\"status\":\"ok\"}");
+    }
+
+    private void handleJobs(HttpExchange exchange) throws IOException {
+        if (!"/jobs".equals(exchange.getRequestURI().getPath())) {
+            sendJson(exchange, 404, errorJson("Not Found"));
+            return;
+        }
+
+        if (!"POST".equals(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "POST");
+            sendJson(exchange, 405, errorJson("Method Not Allowed"));
+            return;
+        }
+
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        String mediaType = contentType == null
+            ? ""
+            : contentType.split(";", 2)[0].trim();
+        if (!"application/json".equalsIgnoreCase(mediaType)) {
+            sendJson(exchange, 415, errorJson("Content-Type must be application/json"));
+            return;
+        }
+
+        byte[] requestBytes =
+            exchange.getRequestBody().readNBytes(MAX_JSON_REQUEST_BYTES + 1);
+        if (requestBytes.length > MAX_JSON_REQUEST_BYTES) {
+            sendJson(exchange, 413, errorJson("Request body is too large"));
+            return;
+        }
+
+        JsonNode requestBody;
+        try {
+            requestBody = objectMapper.readTree(requestBytes);
+        } catch (IOException e) {
+            sendJson(exchange, 400, errorJson("Malformed JSON request body"));
+            return;
+        }
+
+        JobSubmissionRequest request;
+        try {
+            request = JobSubmissionRequest.parse(requestBody);
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, errorJson(e.getMessage()));
+            return;
+        }
+
+        if (!CSV_WORKLOAD.equals(request.workloadType())) {
+            sendJson(exchange, 422, errorJson("Unsupported workloadType"));
+            return;
+        }
+
+        UUID jobId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        ObjectNode requestPayload = objectMapper.createObjectNode();
+        requestPayload.set("parameters", request.parameters());
+        requestPayload.set(
+            "artifactRefs",
+            objectMapper.valueToTree(request.artifactRefs())
+        );
+
+        ObjectNode eventPayload = objectMapper.createObjectNode();
+        eventPayload.put("eventId", eventId.toString());
+        eventPayload.put("jobId", jobId.toString());
+        eventPayload.put("workloadType", request.workloadType());
+        eventPayload.set("parameters", request.parameters());
+        eventPayload.set(
+            "artifactRefs",
+            objectMapper.valueToTree(request.artifactRefs())
+        );
+
+        try {
+            jobRepository.createJob(
+                jobId,
+                request.workloadType(),
+                objectMapper.writeValueAsString(requestPayload),
+                eventId,
+                objectMapper.writeValueAsString(eventPayload)
+            );
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Could not persist job and planning event.", e);
+            sendJson(exchange, 503, errorJson("Job submission is temporarily unavailable"));
+            return;
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "Could not serialize job submission payload.", e);
+            sendJson(exchange, 500, errorJson("Could not process job submission"));
+            return;
+        }
+
+        sendJson(
+            exchange,
+            202,
+            "{\"jobId\":\"" + jobId + "\",\"status\":\"PLANNING\"}"
+        );
+    }
+
+    private void handleArtifacts(HttpExchange exchange) throws IOException {
+        if (!"/artifacts".equals(exchange.getRequestURI().getPath())) {
+            sendJson(exchange, 404, errorJson("Not Found"));
+            return;
+        }
+
+        if (!"POST".equals(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "POST");
+            sendJson(exchange, 405, errorJson("Method Not Allowed"));
+            return;
+        }
+
+        String filename = exchange.getRequestHeaders().getFirst("X-Filename");
+        if (filename == null || filename.isBlank()) {
+            filename = "upload.bin";
+        } else {
+            filename = filename.trim();
+        }
+
+        if (filename.length() > 255
+                || filename.indexOf('\r') >= 0
+                || filename.indexOf('\n') >= 0
+                || filename.indexOf('\0') >= 0) {
+            sendJson(exchange, 400, errorJson("Invalid X-Filename header"));
+            return;
+        }
+
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        if (contentType == null || contentType.isBlank()) {
+            contentType = "application/octet-stream";
+        }
+
+        try {
+            String artifactId = artifactStore.upload(
+                filename,
+                contentType,
+                exchange.getRequestBody()
+            ).toHexString();
+
+            ObjectNode response = objectMapper.createObjectNode();
+            response.put("artifactId", artifactId);
+            response.put("filename", filename);
+            sendJson(exchange, 201, objectMapper.writeValueAsString(response));
+        } catch (MongoException e) {
+            LOGGER.log(Level.SEVERE, "Could not upload artifact to GridFS.", e);
+            sendJson(exchange, 503, errorJson("Artifact storage is temporarily unavailable"));
+        }
+    }
+
+    private String errorJson(String message) {
+        ObjectNode error = objectMapper.createObjectNode();
+        error.put("error", message);
+        try {
+            return objectMapper.writeValueAsString(error);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not serialize API error response.", e);
+        }
     }
 
     private static void sendJson(
@@ -53,7 +231,6 @@ public class ApiServer {
             "application/json; charset=utf-8"
         );
         exchange.sendResponseHeaders(statusCode, response.length);
-
         try (var body = exchange.getResponseBody()) {
             body.write(response);
         } finally {
