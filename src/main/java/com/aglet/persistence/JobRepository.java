@@ -3,7 +3,10 @@ package com.aglet.persistence;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.Optional;
 import java.util.UUID;
 
 public final class JobRepository {
@@ -47,6 +50,34 @@ public final class JobRepository {
                     e.addSuppressed(rollbackError);
                 }
                 throw e;
+            }
+        }
+    }
+
+    public Optional<JobSummary> findById(UUID jobId) throws SQLException {
+        String sql = """
+            SELECT id, workload_type, status, created_at
+            FROM jobs
+            WHERE id = ?
+            """;
+
+        try (Connection connection =
+                 DriverManager.getConnection(jdbcUrl, username, password);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, jobId);
+
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return Optional.empty();
+                }
+
+                Timestamp createdAt = resultSet.getTimestamp("created_at");
+                return Optional.of(new JobSummary(
+                    resultSet.getObject("id", UUID.class),
+                    resultSet.getString("workload_type"),
+                    resultSet.getString("status"),
+                    createdAt.toInstant()
+                ));
             }
         }
     }

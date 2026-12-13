@@ -2,6 +2,7 @@ package com.aglet.api;
 
 import com.aglet.artifact.GridFsArtifactStore;
 import com.aglet.persistence.JobRepository;
+import com.aglet.persistence.JobSummary;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -69,17 +70,72 @@ public final class ApiServer {
     }
 
     private void handleJobs(HttpExchange exchange) throws IOException {
-        if (!"/jobs".equals(exchange.getRequestURI().getPath())) {
-            sendJson(exchange, 404, errorJson("Not Found"));
+        String path = exchange.getRequestURI().getPath();
+        if ("/jobs".equals(path)) {
+            if (!"POST".equals(exchange.getRequestMethod())) {
+                exchange.getResponseHeaders().set("Allow", "POST");
+                sendJson(exchange, 405, errorJson("Method Not Allowed"));
+                return;
+            }
+
+            handleCreateJob(exchange);
             return;
         }
 
-        if (!"POST".equals(exchange.getRequestMethod())) {
-            exchange.getResponseHeaders().set("Allow", "POST");
-            sendJson(exchange, 405, errorJson("Method Not Allowed"));
+        if (path.startsWith("/jobs/")) {
+            String jobId = path.substring("/jobs/".length());
+            if (!jobId.isEmpty() && !jobId.contains("/")) {
+                if (!"GET".equals(exchange.getRequestMethod())) {
+                    exchange.getResponseHeaders().set("Allow", "GET");
+                    sendJson(exchange, 405, errorJson("Method Not Allowed"));
+                    return;
+                }
+
+                handleGetJob(exchange, jobId);
+                return;
+            }
+        }
+
+        sendJson(exchange, 404, errorJson("Not Found"));
+    }
+
+    private void handleGetJob(HttpExchange exchange, String rawJobId)
+        throws IOException {
+        UUID jobId;
+        try {
+            jobId = UUID.fromString(rawJobId);
+            if (!jobId.toString().equalsIgnoreCase(rawJobId)) {
+                sendJson(exchange, 400, errorJson("Invalid jobId"));
+                return;
+            }
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, errorJson("Invalid jobId"));
             return;
         }
 
+        JobSummary job;
+        try {
+            var result = jobRepository.findById(jobId);
+            if (result.isEmpty()) {
+                sendJson(exchange, 404, errorJson("Job Not Found"));
+                return;
+            }
+            job = result.get();
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Could not read job status.", e);
+            sendJson(exchange, 503, errorJson("Job status is temporarily unavailable"));
+            return;
+        }
+
+        ObjectNode response = objectMapper.createObjectNode();
+        response.put("jobId", job.jobId().toString());
+        response.put("workloadType", job.workloadType());
+        response.put("status", job.status());
+        response.put("createdAt", job.createdAt().toString());
+        sendJson(exchange, 200, objectMapper.writeValueAsString(response));
+    }
+
+    private void handleCreateJob(HttpExchange exchange) throws IOException {
         String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
         String mediaType = contentType == null
             ? ""
