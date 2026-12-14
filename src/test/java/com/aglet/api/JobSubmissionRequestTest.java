@@ -16,7 +16,10 @@ class JobSubmissionRequestTest {
             {
               "workloadType": "csv-transactions",
               "parameters": {"validationMode": "strict"},
-              "artifactRefs": ["artifact-123"]
+              "artifactRefs": {
+                "bankStatement": "artifact-bank",
+                "ledger": "artifact-ledger"
+              }
             }
             """);
 
@@ -24,7 +27,13 @@ class JobSubmissionRequestTest {
 
         assertEquals("csv-transactions", request.workloadType());
         assertEquals("strict", request.parameters().get("validationMode").asText());
-        assertEquals(java.util.List.of("artifact-123"), request.artifactRefs());
+        assertEquals(
+            java.util.Map.of(
+                "bankStatement", "artifact-bank",
+                "ledger", "artifact-ledger"
+            ),
+            request.artifactRefs()
+        );
     }
 
     @Test
@@ -33,7 +42,7 @@ class JobSubmissionRequestTest {
             {
               "workloadType": " ",
               "parameters": {},
-              "artifactRefs": ["artifact-123"]
+              "artifactRefs": {"bankStatement": "artifact-bank"}
             }
             """);
 
@@ -49,7 +58,7 @@ class JobSubmissionRequestTest {
             {
               "workloadType": "csv-transactions",
               "parameters": {},
-              "artifactRefs": []
+              "artifactRefs": {}
             }
             """);
 

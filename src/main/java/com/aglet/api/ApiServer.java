@@ -18,6 +18,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
@@ -189,6 +190,14 @@ public final class ApiServer {
 
         if (!CSV_WORKLOAD.equals(request.workloadType())) {
             sendJson(exchange, 422, errorJson("Unsupported workloadType"));
+            return;
+        }
+        if (!request.artifactRefs().keySet().equals(Set.of("bankStatement", "ledger"))) {
+            sendJson(
+                exchange,
+                422,
+                errorJson("csv-transactions requires bankStatement and ledger artifactRefs")
+            );
             return;
         }
 

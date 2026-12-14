@@ -2,15 +2,15 @@ package com.aglet.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Iterator;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public record JobSubmissionRequest(
     String workloadType,
     JsonNode parameters,
-    List<String> artifactRefs
+    Map<String, String> artifactRefs
 ) {
     private static final Set<String> ALLOWED_FIELDS =
         Set.of("workloadType", "parameters", "artifactRefs");
@@ -40,25 +40,31 @@ public record JobSubmissionRequest(
         }
 
         JsonNode artifactRefsNode = body.get("artifactRefs");
-        if (artifactRefsNode == null || !artifactRefsNode.isArray()
+        if (artifactRefsNode == null || !artifactRefsNode.isObject()
                 || artifactRefsNode.isEmpty()) {
-            throw new IllegalArgumentException("artifactRefs must be a non-empty array.");
+            throw new IllegalArgumentException(
+                "artifactRefs must be a non-empty object keyed by input role."
+            );
         }
 
-        List<String> artifactRefs = new ArrayList<>();
-        for (JsonNode artifactRef : artifactRefsNode) {
-            if (!artifactRef.isTextual() || artifactRef.asText().isBlank()) {
+        Map<String, String> artifactRefs = new LinkedHashMap<>();
+        Iterator<Map.Entry<String, JsonNode>> artifactFields =
+            artifactRefsNode.fields();
+        while (artifactFields.hasNext()) {
+            Map.Entry<String, JsonNode> entry = artifactFields.next();
+            if (entry.getKey().isBlank() || !entry.getValue().isTextual()
+                    || entry.getValue().asText().isBlank()) {
                 throw new IllegalArgumentException(
-                    "Each artifact reference must be a non-empty string."
+                    "Each artifact role and reference must be non-empty strings."
                 );
             }
-            artifactRefs.add(artifactRef.asText());
+            artifactRefs.put(entry.getKey(), entry.getValue().asText().trim());
         }
 
         return new JobSubmissionRequest(
             workloadTypeNode.asText().trim(),
             parameters.deepCopy(),
-            List.copyOf(artifactRefs)
+            Map.copyOf(artifactRefs)
         );
     }
 }

@@ -17,6 +17,7 @@
         <flyway.version>13.12.1</flyway.version>
         <mongodb.version>5.17.0</mongodb.version>
         <rabbitmq.version>5.37.1</rabbitmq.version>
+        <commons-csv.version>1.14.1</commons-csv.version>
     </properties>
 
     <dependencies>
@@ -56,6 +57,11 @@
             <groupId>com.rabbitmq</groupId>
             <artifactId>amqp-client</artifactId>
             <version>${rabbitmq.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>${commons-csv.version}</version>
         </dependency>
     </dependencies>
 

@@ -98,6 +98,23 @@ If RabbitMQ redelivers the planning request, the planner observes the
 committed plan and does not create another DAG. An upload with no submitted
 job may leave an orphaned GridFS file; cleanup policy remains TBD.
 
+### 4.3 Initial CSV reconciliation workload
+
+The initial built-in workload reconciles two CSV artifacts supplied as
+`bankStatement` and `ledger` references. Both files require `customer_id`,
+`amount`, and `currency`, plus the same shared key header: either
+`transaction_id` or `utr_number`. Required values must be non-empty; `amount`
+must be a non-negative decimal. Invalid rows are reported while valid rows
+continue.
+
+Planning partitions both inputs deterministically by the shared key so rows
+with the same key reach the same task. A repeated key on either side is
+reported as duplicate/ambiguous rather than paired. Results retain row-level
+states for matched, amount-mismatched, missing-side, duplicate, and invalid
+records. The amount difference is `ledger amount - bank-statement amount`.
+The initial workload assumes compatible currencies and does not perform FX
+conversion.
+
 ## 5. Task scheduling and worker execution
 
 The planner defines task types and dependency edges. PostgreSQL stores the

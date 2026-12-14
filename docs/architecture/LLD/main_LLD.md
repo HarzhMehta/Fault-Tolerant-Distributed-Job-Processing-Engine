@@ -18,6 +18,13 @@ The CSV workload is one built-in workload module. The engine operates on
 generic jobs, task types, dependency edges, attempts, leases, and artifact
 references; it does not interpret CSV business outcomes.
 
+The initial CSV workload reconciles a bank-statement artifact against a
+ledger artifact. Both inputs use the same `transaction_id` or `utr_number`
+header, plus `customer_id`, `amount`, and `currency`. Planning partitions by
+the shared key; duplicate keys are reported as ambiguous and not paired.
+Matched amounts are compared as ledger minus bank statement. Invalid rows are
+reported while processing continues, and currency conversion is out of scope.
+
 ## 2. Logical modules
 
 These are responsibility boundaries. They may become Maven modules or
