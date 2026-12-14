@@ -16,6 +16,7 @@
         <postgresql.version>42.7.12</postgresql.version>
         <flyway.version>13.12.1</flyway.version>
         <mongodb.version>5.17.0</mongodb.version>
+        <rabbitmq.version>5.37.1</rabbitmq.version>
     </properties>
 
     <dependencies>
@@ -50,6 +51,11 @@
             <groupId>org.mongodb</groupId>
             <artifactId>mongodb-driver-sync</artifactId>
             <version>${mongodb.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.rabbitmq</groupId>
+            <artifactId>amqp-client</artifactId>
+            <version>${rabbitmq.version}</version>
         </dependency>
     </dependencies>
 

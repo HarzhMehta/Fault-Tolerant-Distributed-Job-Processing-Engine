@@ -1,7 +1,10 @@
 package com.aglet.api;
 
 import com.aglet.artifact.GridFsArtifactStore;
+import com.aglet.messaging.OutboxRelay;
+import com.aglet.messaging.RabbitMqPublisher;
 import com.aglet.persistence.JobRepository;
+import com.aglet.persistence.OutboxRepository;
 import com.aglet.persistence.JobSummary;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -43,8 +47,13 @@ public final class ApiServer {
         server.createContext("/artifacts", this::handleArtifacts);
     }
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args)
+        throws IOException, TimeoutException {
         JobRepository jobRepository = JobRepository.fromEnvironment();
+        OutboxRepository outboxRepository = OutboxRepository.fromEnvironment();
+        RabbitMqPublisher rabbitPublisher = new RabbitMqPublisher();
+        OutboxRelay outboxRelay =
+            new OutboxRelay(outboxRepository, rabbitPublisher);
         GridFsArtifactStore artifactStore = new GridFsArtifactStore();
         HttpServer httpServer = HttpServer.create(
             new InetSocketAddress("127.0.0.1", 8080),
@@ -58,9 +67,19 @@ public final class ApiServer {
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             httpServer.stop(0);
-            artifactStore.close();
+            try {
+                outboxRelay.close();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                LOGGER.log(Level.WARNING, "Interrupted while stopping outbox relay.", e);
+            } catch (IOException | TimeoutException e) {
+                LOGGER.log(Level.SEVERE, "Could not close RabbitMQ publisher.", e);
+            } finally {
+                artifactStore.close();
+            }
         }));
 
+        outboxRelay.start();
         httpServer.start();
         System.out.println("Server started at http://127.0.0.1:8080");
     }
