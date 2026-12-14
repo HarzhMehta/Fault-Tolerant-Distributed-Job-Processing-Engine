@@ -143,8 +143,18 @@ public final class WorkerServer implements AutoCloseable {
             600
         );
         CoordinatorHttpClient coordinator = new CoordinatorHttpClient(
-            environmentOrDefault("COORDINATOR_HOST", "127.0.0.1"),
-            integerEnvironmentOrDefault("COORDINATOR_PORT", 8081, 1, 65_535),
+            environmentOrDefault(
+                "COORDINATOR_ENDPOINTS",
+                "http://" + environmentOrDefault(
+                    "COORDINATOR_HOST",
+                    "127.0.0.1"
+                ) + ":" + integerEnvironmentOrDefault(
+                    "COORDINATOR_PORT",
+                    8081,
+                    1,
+                    65_535
+                )
+            ),
             requiredEnvironmentVariable("AGLET_CONTROL_TOKEN")
         );
         GridFsArtifactStore artifactStore = null;

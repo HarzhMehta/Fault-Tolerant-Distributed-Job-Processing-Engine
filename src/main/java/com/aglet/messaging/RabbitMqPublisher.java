@@ -45,7 +45,7 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
     }
 
     @Override
-    public void publish(OutboxEvent event)
+    public synchronized void publish(OutboxEvent event)
         throws IOException, InterruptedException, TimeoutException {
         ensureConnected();
         String routingKey = routingKeyFor(event.eventType());
@@ -88,7 +88,7 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
     }
 
     @Override
-    public void close() throws IOException, TimeoutException {
+    public synchronized void close() throws IOException, TimeoutException {
         closeChannelAndConnection();
     }
 

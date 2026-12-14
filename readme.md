@@ -425,8 +425,12 @@ launch the selected entry point. The worker currently handles
 `GET /jobs/{jobId}` and successful task result metadata and GridFS references
 at `GET /jobs/{jobId}/result`; submit `POST /jobs/{jobId}/cancel` to request
 best-effort cancellation. Run `mvn test` for the local unit-test suite.
-The end-to-end Docker flow and coordinator failover still require integration
-verification.
+To exercise process-level coordinator failover on the single-node development
+etcd, start a second coordinator in another terminal with
+`$env:COORDINATOR_PORT = '8082'` before running the coordinator command. Set
+`COORDINATOR_ENDPOINTS` in `.env` to both coordinator URLs so workers can find
+the elected leader. Explicit process environment values take precedence over
+`.env` values.
 
 #### Core Phase 7: Scheduling, Workloads, and Extensions
 

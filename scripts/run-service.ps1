@@ -25,7 +25,11 @@ Get-Content $envFile | ForEach-Object {
              ($value.StartsWith("'") -and $value.EndsWith("'")))) {
             $value = $value.Substring(1, $value.Length - 2)
         }
-        [Environment]::SetEnvironmentVariable($name, $value, "Process")
+        if ([string]::IsNullOrWhiteSpace(
+                [Environment]::GetEnvironmentVariable($name, "Process")
+            )) {
+            [Environment]::SetEnvironmentVariable($name, $value, "Process")
+        }
     }
 }
 

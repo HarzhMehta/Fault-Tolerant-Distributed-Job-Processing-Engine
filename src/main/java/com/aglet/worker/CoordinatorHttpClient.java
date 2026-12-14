@@ -12,6 +12,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 public final class CoordinatorHttpClient {
@@ -21,8 +23,9 @@ public final class CoordinatorHttpClient {
         .connectTimeout(Duration.ofSeconds(3))
         .build();
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final URI baseUri;
+    private final List<URI> baseUris;
     private final String controlToken;
+    private volatile URI lastLeaderUri;
 
     public CoordinatorHttpClient(String host, int port, String controlToken) {
         if (host == null || host.isBlank() || port < 1 || port > 65_535) {
@@ -30,12 +33,31 @@ public final class CoordinatorHttpClient {
                 "Coordinator host and port are invalid."
             );
         }
+        this.baseUris = List.of(URI.create("http://" + host + ":" + port));
         if (controlToken == null || controlToken.isBlank()) {
             throw new IllegalArgumentException(
                 "Coordinator control token must not be blank."
             );
         }
-        baseUri = URI.create("http://" + host + ":" + port);
+        this.controlToken = controlToken;
+    }
+
+    public CoordinatorHttpClient(String endpointList, String controlToken) {
+        this(parseEndpointList(endpointList), controlToken);
+    }
+
+    private CoordinatorHttpClient(List<URI> baseUris, String controlToken) {
+        if (baseUris.isEmpty()) {
+            throw new IllegalArgumentException(
+                "At least one coordinator endpoint is required."
+            );
+        }
+        if (controlToken == null || controlToken.isBlank()) {
+            throw new IllegalArgumentException(
+                "Coordinator control token must not be blank."
+            );
+        }
+        this.baseUris = List.copyOf(baseUris);
         this.controlToken = controlToken;
     }
 
@@ -107,13 +129,94 @@ public final class CoordinatorHttpClient {
 
     private HttpResponse<byte[]> post(String path, byte[] body)
         throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(baseUri.resolve(path))
-            .timeout(REQUEST_TIMEOUT)
-            .header("Content-Type", "application/json")
-            .header("Authorization", "Bearer " + controlToken)
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-            .build();
-        return httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        IOException connectionFailure = null;
+        HttpResponse<byte[]> lastNotLeaderResponse = null;
+        for (URI baseUri : coordinatorOrder()) {
+            HttpRequest request = HttpRequest.newBuilder(baseUri.resolve(path))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + controlToken)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+                .build();
+            try {
+                HttpResponse<byte[]> response = httpClient.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofByteArray()
+                );
+                if (response.statusCode() == 503 && baseUris.size() > 1) {
+                    lastNotLeaderResponse = response;
+                    if (baseUri.equals(lastLeaderUri)) {
+                        lastLeaderUri = null;
+                    }
+                    continue;
+                }
+                lastLeaderUri = baseUri;
+                return response;
+            } catch (IOException e) {
+                if (connectionFailure == null) {
+                    connectionFailure = e;
+                } else {
+                    connectionFailure.addSuppressed(e);
+                }
+                if (baseUri.equals(lastLeaderUri)) {
+                    lastLeaderUri = null;
+                }
+            }
+        }
+        if (lastNotLeaderResponse != null) {
+            return lastNotLeaderResponse;
+        }
+        if (connectionFailure != null) {
+            throw connectionFailure;
+        }
+        throw new IOException("No coordinator endpoint could be contacted.");
+    }
+
+    private List<URI> coordinatorOrder() {
+        URI rememberedLeader = lastLeaderUri;
+        if (rememberedLeader == null) {
+            return baseUris;
+        }
+        List<URI> ordered = new ArrayList<>(baseUris.size());
+        ordered.add(rememberedLeader);
+        for (URI baseUri : baseUris) {
+            if (!baseUri.equals(rememberedLeader)) {
+                ordered.add(baseUri);
+            }
+        }
+        return ordered;
+    }
+
+    private static List<URI> parseEndpointList(String endpointList) {
+        if (endpointList == null || endpointList.isBlank()) {
+            throw new IllegalArgumentException(
+                "Coordinator endpoint list must not be blank."
+            );
+        }
+        List<URI> endpoints = new ArrayList<>();
+        for (String endpoint : endpointList.split(",", -1)) {
+            URI uri;
+            try {
+                uri = URI.create(endpoint.trim());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException(
+                    "Coordinator endpoint is not a valid URI.",
+                    e
+                );
+            }
+            if (!("http".equalsIgnoreCase(uri.getScheme())
+                    || "https".equalsIgnoreCase(uri.getScheme()))
+                    || uri.getHost() == null
+                    || uri.getUserInfo() != null
+                    || uri.getQuery() != null
+                    || uri.getFragment() != null) {
+                throw new IllegalArgumentException(
+                    "Coordinator endpoints must be absolute HTTP(S) URIs without credentials."
+                );
+            }
+            endpoints.add(uri);
+        }
+        return List.copyOf(endpoints);
     }
 
     private TaskClaim parseClaim(byte[] body) throws IOException {
