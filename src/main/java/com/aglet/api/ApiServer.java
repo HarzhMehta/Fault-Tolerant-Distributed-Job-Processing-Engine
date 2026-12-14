@@ -37,7 +37,7 @@ public final class ApiServer {
     private final JobRepository jobRepository;
     private final GridFsArtifactStore artifactStore;
 
-    private ApiServer(
+    ApiServer(
         HttpServer server,
         JobRepository jobRepository,
         GridFsArtifactStore artifactStore
@@ -107,6 +107,15 @@ public final class ApiServer {
         if (path.startsWith("/jobs/")) {
             String[] pathParts = path.substring("/jobs/".length()).split("/", -1);
             if (pathParts.length >= 1 && !pathParts[0].isEmpty()) {
+                if (pathParts.length == 2 && "cancel".equals(pathParts[1])) {
+                    if (!"POST".equals(exchange.getRequestMethod())) {
+                        exchange.getResponseHeaders().set("Allow", "POST");
+                        sendJson(exchange, 405, errorJson("Method Not Allowed"));
+                        return;
+                    }
+                    handleCancelJob(exchange, pathParts[0]);
+                    return;
+                }
                 if (!"GET".equals(exchange.getRequestMethod())) {
                     exchange.getResponseHeaders().set("Allow", "GET");
                     sendJson(exchange, 405, errorJson("Method Not Allowed"));
@@ -118,15 +127,6 @@ public final class ApiServer {
                 }
                 if (pathParts.length == 2 && "result".equals(pathParts[1])) {
                     handleGetJobResult(exchange, pathParts[0]);
-                    return;
-                }
-                if (pathParts.length == 2 && "cancel".equals(pathParts[1])) {
-                    if (!"POST".equals(exchange.getRequestMethod())) {
-                        exchange.getResponseHeaders().set("Allow", "POST");
-                        sendJson(exchange, 405, errorJson("Method Not Allowed"));
-                        return;
-                    }
-                    handleCancelJob(exchange, pathParts[0]);
                     return;
                 }
             }
