@@ -17,9 +17,13 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
     public static final String PLANNING_ROUTING_KEY = "planning.requested";
     public static final String TASK_ASSIGNMENT_QUEUE = "aglet.worker.tasks";
     public static final String TASK_ASSIGNMENT_ROUTING_KEY = "task.assignment.requested";
+    public static final String TASK_RESULT_QUEUE = "aglet.task.results";
+    public static final String TASK_RESULT_ROUTING_KEY = "task.result.reported";
     public static final String DEAD_LETTER_EXCHANGE = "aglet.dead";
     public static final String PLANNING_DEAD_LETTER_QUEUE = "aglet.planning.dead";
     public static final String PLANNING_DEAD_LETTER_ROUTING_KEY = "planning.dead";
+    public static final String RESULT_DEAD_LETTER_QUEUE = "aglet.results.dead";
+    public static final String RESULT_DEAD_LETTER_ROUTING_KEY = "result.dead";
     private static final long CONFIRM_TIMEOUT_MILLIS = 5_000;
 
     private final ConnectionFactory factory;
@@ -122,6 +126,24 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
                 EXCHANGE,
                 TASK_ASSIGNMENT_ROUTING_KEY
             );
+            channel.queueDeclare(TASK_RESULT_QUEUE, true, false, false, null);
+            channel.queueBind(
+                TASK_RESULT_QUEUE,
+                EXCHANGE,
+                TASK_RESULT_ROUTING_KEY
+            );
+            channel.queueDeclare(
+                RESULT_DEAD_LETTER_QUEUE,
+                true,
+                false,
+                false,
+                null
+            );
+            channel.queueBind(
+                RESULT_DEAD_LETTER_QUEUE,
+                DEAD_LETTER_EXCHANGE,
+                RESULT_DEAD_LETTER_ROUTING_KEY
+            );
             channel.confirmSelect();
             channel.addReturnListener(returnedMessage::set);
         } catch (IOException | RuntimeException e) {
@@ -166,6 +188,9 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
         }
         if ("TASK_ASSIGNMENT_REQUESTED".equals(eventType)) {
             return TASK_ASSIGNMENT_ROUTING_KEY;
+        }
+        if ("TASK_RESULT_REPORTED".equals(eventType)) {
+            return TASK_RESULT_ROUTING_KEY;
         }
         throw new IllegalArgumentException(
             "No RabbitMQ routing key configured for event type: " + eventType

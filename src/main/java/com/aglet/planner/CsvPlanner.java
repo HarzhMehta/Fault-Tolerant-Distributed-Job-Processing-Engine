@@ -178,6 +178,7 @@ public final class CsvPlanner {
         assignment.put("jobId", jobId.toString());
         assignment.put("taskId", taskId.toString());
         assignment.put("taskType", TASK_TYPE);
+        assignment.put("dispatchGeneration", 1);
         assignment.set("parameters", parameters);
         assignment.set("inputArtifactRefs", inputRefs);
 

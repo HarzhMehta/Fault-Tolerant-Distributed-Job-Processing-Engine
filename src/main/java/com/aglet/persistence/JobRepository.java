@@ -164,9 +164,9 @@ public final class JobRepository {
         String sql = """
             INSERT INTO tasks (
                 id, job_id, task_key, task_type, parameters,
-                input_artifact_refs, max_attempts
+                input_artifact_refs, max_attempts, assignment_generation
             )
-            VALUES (?, ?, ?, ?, ?::jsonb, ?::jsonb, ?)
+            VALUES (?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, 1)
             """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, task.taskId());

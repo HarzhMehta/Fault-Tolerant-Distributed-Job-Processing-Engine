@@ -18,6 +18,7 @@
         <mongodb.version>5.17.0</mongodb.version>
         <rabbitmq.version>5.37.1</rabbitmq.version>
         <commons-csv.version>1.14.1</commons-csv.version>
+        <jetcd.version>0.8.8</jetcd.version>
     </properties>
 
     <dependencies>
@@ -62,6 +63,11 @@
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-csv</artifactId>
             <version>${commons-csv.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.etcd</groupId>
+            <artifactId>jetcd-core</artifactId>
+            <version>${jetcd.version}</version>
         </dependency>
     </dependencies>
 
