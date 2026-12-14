@@ -110,7 +110,8 @@ public final class CoordinatorRepository {
                         || "RETRY_WAIT".equals(task.status()))
                         || task.attemptCount() >= task.maxAttempts()
                         || !isDue(connection, taskId)
-                        || hasIncompleteDependencies(connection, taskId)) {
+                        || hasIncompleteDependencies(connection, taskId)
+                        || !isRunnableJob(connection, task.jobId())) {
                     connection.rollback();
                     return Optional.empty();
                 }
@@ -154,6 +155,7 @@ public final class CoordinatorRepository {
                     SET lease_expires_at =
                         now() + (? * interval '1 second')
                     FROM tasks AS task
+                    JOIN jobs AS job ON job.id = task.job_id
                     WHERE attempt.id = ?
                       AND attempt.task_id = task.id
                       AND attempt.worker_id = ?
@@ -163,6 +165,7 @@ public final class CoordinatorRepository {
                       AND task.id = ?
                       AND task.status = 'RUNNING'
                       AND task.current_fencing_token = attempt.fencing_token
+                      AND job.status IN ('QUEUED', 'RUNNING')
                     RETURNING attempt.lease_expires_at
                     """;
                 Timestamp expiry;
@@ -234,7 +237,8 @@ public final class CoordinatorRepository {
                         || task.currentFencingToken() != result.fencingToken()
                         || !attempt.workerId().equals(result.workerId())
                         || attempt.fencingToken() != result.fencingToken()
-                        || !attempt.leaseValid()) {
+                        || !attempt.leaseValid()
+                        || !isRunnableJob(connection, result.jobId())) {
                     connection.rollback();
                     return ResultApplyStatus.STALE;
                 }
@@ -279,6 +283,19 @@ public final class CoordinatorRepository {
             try {
                 List<ExpiredAttempt> expired = lockExpiredAttempts(connection, batchSize);
                 for (ExpiredAttempt attempt : expired) {
+                    if (!isRunnableJobState(attempt.jobStatus())) {
+                        cancelAttempt(
+                            connection,
+                            attempt.attemptId(),
+                            attempt.jobStatus()
+                        );
+                        cancelTask(
+                            connection,
+                            attempt.taskId(),
+                            attempt.jobStatus()
+                        );
+                        continue;
+                    }
                     markAttemptLeaseExpired(connection, attempt.attemptId());
                     if (attempt.attemptCount() < attempt.maxAttempts()) {
                         moveTaskToRetryWait(connection, attempt);
@@ -293,6 +310,62 @@ public final class CoordinatorRepository {
                 rollback(connection, e);
                 throw e;
             }
+        }
+    }
+
+    public int closeTasksForTerminalJobs(int batchSize) throws SQLException {
+        requirePositiveBatchSize(batchSize);
+        try (Connection connection =
+                 DriverManager.getConnection(jdbcUrl, username, password)) {
+            connection.setAutoCommit(false);
+            try {
+                List<TerminalTask> tasks = lockTerminalTasks(connection, batchSize);
+                for (TerminalTask task : tasks) {
+                    cancelTask(connection, task.taskId(), task.jobStatus());
+                    cancelRunningAttempts(
+                        connection,
+                        task.taskId(),
+                        task.jobStatus()
+                    );
+                }
+                connection.commit();
+                return tasks.size();
+            } catch (SQLException | RuntimeException e) {
+                rollback(connection, e);
+                throw e;
+            }
+        }
+    }
+
+    public int completeReadyJobs(int batchSize) throws SQLException {
+        requirePositiveBatchSize(batchSize);
+        String sql = """
+            WITH ready_jobs AS (
+                SELECT job.id
+                FROM jobs AS job
+                WHERE job.status IN ('QUEUED', 'RUNNING')
+                  AND EXISTS (
+                      SELECT 1 FROM tasks WHERE job_id = job.id
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM tasks
+                      WHERE job_id = job.id AND status <> 'SUCCEEDED'
+                  )
+                ORDER BY job.updated_at, job.id
+                LIMIT ?
+                FOR UPDATE OF job SKIP LOCKED
+            )
+            UPDATE jobs AS job
+            SET status = 'SUCCEEDED', updated_at = now()
+            FROM ready_jobs
+            WHERE job.id = ready_jobs.id
+              AND job.status IN ('QUEUED', 'RUNNING')
+            """;
+        try (Connection connection =
+                 DriverManager.getConnection(jdbcUrl, username, password);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, batchSize);
+            return statement.executeUpdate();
         }
     }
 
@@ -423,11 +496,13 @@ public final class CoordinatorRepository {
     ) throws SQLException {
         String sql = """
             SELECT attempt.id AS attempt_id, task.id AS task_id,
-                   task.job_id, task.attempt_count, task.max_attempts,
+                   task.job_id, job.status AS job_status,
+                   task.attempt_count, task.max_attempts,
                    task.current_fencing_token
             FROM task_attempts AS attempt
             JOIN tasks AS task
               ON task.id = attempt.task_id AND task.job_id = attempt.job_id
+            JOIN jobs AS job ON job.id = task.job_id
             WHERE attempt.status = 'RUNNING'
               AND attempt.lease_expires_at <= now()
               AND task.status = 'RUNNING'
@@ -445,6 +520,7 @@ public final class CoordinatorRepository {
                         resultSet.getObject("attempt_id", UUID.class),
                         resultSet.getObject("task_id", UUID.class),
                         resultSet.getObject("job_id", UUID.class),
+                        resultSet.getString("job_status"),
                         resultSet.getInt("attempt_count"),
                         resultSet.getInt("max_attempts"),
                         resultSet.getLong("current_fencing_token")
@@ -472,6 +548,107 @@ public final class CoordinatorRepository {
                 throw new SQLException("Attempt stopped running: " + attemptId);
             }
         }
+    }
+
+    private static void cancelAttempt(
+        Connection connection,
+        UUID attemptId,
+        String jobStatus
+    ) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+            UPDATE task_attempts
+            SET status = 'CANCELLED',
+                finished_at = now(),
+                error_code = ?,
+                error_message = ?
+            WHERE id = ? AND status = 'RUNNING'
+            """)) {
+            statement.setString(1, terminalTaskErrorCode(jobStatus));
+            statement.setString(2, terminalTaskErrorMessage(jobStatus));
+            statement.setObject(3, attemptId);
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Attempt stopped running: " + attemptId);
+            }
+        }
+    }
+
+    private static void cancelTask(
+        Connection connection,
+        UUID taskId,
+        String jobStatus
+    ) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+            UPDATE tasks
+            SET status = 'CANCELLED',
+                current_fencing_token = current_fencing_token + 1,
+                failure_reason = ?,
+                updated_at = now()
+            WHERE id = ?
+              AND status IN ('PENDING', 'RETRY_WAIT', 'RUNNING')
+            """)) {
+            statement.setString(1, terminalTaskErrorMessage(jobStatus));
+            statement.setObject(2, taskId);
+            statement.executeUpdate();
+        }
+    }
+
+    private static List<TerminalTask> lockTerminalTasks(
+        Connection connection,
+        int batchSize
+    ) throws SQLException {
+        String sql = """
+            SELECT task.id, job.status AS job_status
+            FROM tasks AS task
+            JOIN jobs AS job ON job.id = task.job_id
+            WHERE job.status IN ('CANCELLED', 'FAILED')
+              AND task.status IN ('PENDING', 'RETRY_WAIT', 'RUNNING')
+            ORDER BY task.id
+            LIMIT ?
+            FOR UPDATE OF task SKIP LOCKED
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, batchSize);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<TerminalTask> tasks = new ArrayList<>();
+                while (resultSet.next()) {
+                    tasks.add(new TerminalTask(
+                        resultSet.getObject("id", UUID.class),
+                        resultSet.getString("job_status")
+                    ));
+                }
+                return tasks;
+            }
+        }
+    }
+
+    private static void cancelRunningAttempts(
+        Connection connection,
+        UUID taskId,
+        String jobStatus
+    ) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+            UPDATE task_attempts
+            SET status = 'CANCELLED',
+                finished_at = now(),
+                error_code = ?,
+                error_message = ?
+            WHERE task_id = ? AND status = 'RUNNING'
+            """)) {
+            statement.setString(1, terminalTaskErrorCode(jobStatus));
+            statement.setString(2, terminalTaskErrorMessage(jobStatus));
+            statement.setObject(3, taskId);
+            statement.executeUpdate();
+        }
+    }
+
+    private static String terminalTaskErrorCode(String jobStatus) {
+        return "CANCELLED".equals(jobStatus) ? "JOB_CANCELLED" : "JOB_FAILED";
+    }
+
+    private static String terminalTaskErrorMessage(String jobStatus) {
+        return "CANCELLED".equals(jobStatus)
+            ? "Job was cancelled."
+            : "Job failed before task completion.";
     }
 
     private static void moveTaskToRetryWait(
@@ -926,6 +1103,22 @@ public final class CoordinatorRepository {
         return "QUEUED".equals(state) || "RUNNING".equals(state);
     }
 
+    private static boolean isRunnableJob(Connection connection, UUID jobId)
+        throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+            SELECT status
+            FROM jobs
+            WHERE id = ?
+            FOR SHARE
+            """)) {
+            statement.setObject(1, jobId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next()
+                    && isRunnableJobState(resultSet.getString("status"));
+            }
+        }
+    }
+
     private static boolean isDue(Connection connection, UUID taskId)
         throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("""
@@ -1029,10 +1222,13 @@ public final class CoordinatorRepository {
         UUID attemptId,
         UUID taskId,
         UUID jobId,
+        String jobStatus,
         int attemptCount,
         int maxAttempts,
         long fencingToken
     ) { }
+
+    private record TerminalTask(UUID taskId, String jobStatus) { }
 
     private record AttemptRow(
         UUID workerId,

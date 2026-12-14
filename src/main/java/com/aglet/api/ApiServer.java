@@ -6,6 +6,7 @@ import com.aglet.messaging.RabbitMqPublisher;
 import com.aglet.persistence.JobRepository;
 import com.aglet.persistence.OutboxRepository;
 import com.aglet.persistence.JobSummary;
+import com.aglet.persistence.JobCancelStatus;
 import com.aglet.persistence.TaskSummary;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -119,6 +120,15 @@ public final class ApiServer {
                     handleGetJobResult(exchange, pathParts[0]);
                     return;
                 }
+                if (pathParts.length == 2 && "cancel".equals(pathParts[1])) {
+                    if (!"POST".equals(exchange.getRequestMethod())) {
+                        exchange.getResponseHeaders().set("Allow", "POST");
+                        sendJson(exchange, 405, errorJson("Method Not Allowed"));
+                        return;
+                    }
+                    handleCancelJob(exchange, pathParts[0]);
+                    return;
+                }
             }
         }
 
@@ -230,6 +240,40 @@ public final class ApiServer {
             return;
         }
         sendJson(exchange, 200, objectMapper.writeValueAsString(response));
+    }
+
+    private void handleCancelJob(HttpExchange exchange, String rawJobId)
+        throws IOException {
+        UUID jobId;
+        try {
+            jobId = parseJobId(rawJobId);
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, errorJson("Invalid jobId"));
+            return;
+        }
+
+        JobCancelStatus status;
+        try {
+            status = jobRepository.cancelJob(jobId);
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Could not cancel job.", e);
+            sendJson(exchange, 503, errorJson("Job cancellation is temporarily unavailable"));
+            return;
+        }
+        if (status == JobCancelStatus.NOT_FOUND) {
+            sendJson(exchange, 404, errorJson("Job Not Found"));
+            return;
+        }
+        if (status == JobCancelStatus.TERMINAL) {
+            sendJson(exchange, 409, errorJson("Job is already in a terminal state"));
+            return;
+        }
+
+        ObjectNode response = objectMapper.createObjectNode();
+        response.put("jobId", jobId.toString());
+        response.put("status", "CANCELLED");
+        int responseStatus = status == JobCancelStatus.CANCELLED ? 202 : 200;
+        sendJson(exchange, responseStatus, objectMapper.writeValueAsString(response));
     }
 
     private ObjectNode taskCounts(java.util.List<TaskSummary> tasks) {

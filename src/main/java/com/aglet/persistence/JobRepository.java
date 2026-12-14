@@ -84,6 +84,41 @@ public final class JobRepository {
         }
     }
 
+    public JobCancelStatus cancelJob(UUID jobId) throws SQLException {
+        String sql = """
+            UPDATE jobs
+            SET status = 'CANCELLED',
+                cancellation_requested_at = now(),
+                updated_at = now()
+            WHERE id = ?
+              AND status IN ('PLANNING', 'QUEUED', 'RUNNING')
+            """;
+        try (Connection connection =
+                 DriverManager.getConnection(jdbcUrl, username, password);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, jobId);
+            if (statement.executeUpdate() == 1) {
+                return JobCancelStatus.CANCELLED;
+            }
+        }
+
+        try (Connection connection =
+                 DriverManager.getConnection(jdbcUrl, username, password);
+             PreparedStatement statement = connection.prepareStatement(
+                 "SELECT status FROM jobs WHERE id = ?"
+             )) {
+            statement.setObject(1, jobId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return JobCancelStatus.NOT_FOUND;
+                }
+                return "CANCELLED".equals(resultSet.getString("status"))
+                    ? JobCancelStatus.ALREADY_CANCELLED
+                    : JobCancelStatus.TERMINAL;
+            }
+        }
+    }
+
     public List<TaskSummary> findTasks(UUID jobId) throws SQLException {
         String sql = """
             SELECT id, task_type, status, attempt_count, max_attempts,

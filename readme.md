@@ -423,7 +423,8 @@ The runner imports process settings from `.env` and uses Maven to compile and
 launch the selected entry point. The worker currently handles
 `CSV_RECONCILE_PARTITION` tasks. The API exposes job/task status at
 `GET /jobs/{jobId}` and successful task result metadata and GridFS references
-at `GET /jobs/{jobId}/result`. Run `mvn test` for the local unit-test suite.
+at `GET /jobs/{jobId}/result`; submit `POST /jobs/{jobId}/cancel` to request
+best-effort cancellation. Run `mvn test` for the local unit-test suite.
 The end-to-end Docker flow and coordinator failover still require integration
 verification.
 

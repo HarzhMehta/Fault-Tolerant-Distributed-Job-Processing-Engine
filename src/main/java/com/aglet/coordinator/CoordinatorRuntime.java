@@ -62,6 +62,10 @@ public final class CoordinatorRuntime implements AutoCloseable {
         }
 
         try {
+            int terminalTasks = repository.closeTasksForTerminalJobs(BATCH_SIZE);
+            if (!stillLeader(epoch)) {
+                return;
+            }
             int expired = repository.expireLeases(BATCH_SIZE);
             if (!stillLeader(epoch)) {
                 return;
@@ -72,11 +76,22 @@ public final class CoordinatorRuntime implements AutoCloseable {
                 return;
             }
             int dispatched = repository.dispatchReadyTasks(BATCH_SIZE);
-            if (expired > 0 || lostWorkers > 0 || dispatched > 0) {
+            if (!stillLeader(epoch)) {
+                return;
+            }
+            int completedJobs = repository.completeReadyJobs(BATCH_SIZE);
+            if (terminalTasks > 0 || expired > 0 || lostWorkers > 0
+                    || dispatched > 0 || completedJobs > 0) {
                 LOGGER.log(
                     Level.INFO,
-                    "Coordinator iteration: expired attempts={0}, lost workers={1}, dispatched tasks={2}.",
-                    new Object[] {expired, lostWorkers, dispatched}
+                    "Coordinator iteration: closed terminal-job tasks={0}, expired attempts={1}, lost workers={2}, dispatched tasks={3}, completed jobs={4}.",
+                    new Object[] {
+                        terminalTasks,
+                        expired,
+                        lostWorkers,
+                        dispatched,
+                        completedJobs
+                    }
                 );
             }
         } catch (SQLException | RuntimeException e) {
