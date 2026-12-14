@@ -39,10 +39,12 @@ public final class GridFsArtifactStore implements AutoCloseable {
             "admin",
             password.toCharArray()
         );
+        String host = environmentOrDefault("MONGO_HOST", "127.0.0.1");
+        int port = integerEnvironmentOrDefault("MONGO_PORT", 27017);
         MongoClientSettings settings = MongoClientSettings.builder()
             .credential(credential)
             .applyToClusterSettings(cluster ->
-                cluster.hosts(List.of(new ServerAddress("127.0.0.1", 27017)))
+                cluster.hosts(List.of(new ServerAddress(host, port)))
             )
             .build();
 
@@ -104,5 +106,31 @@ public final class GridFsArtifactStore implements AutoCloseable {
             );
         }
         return value;
+    }
+
+    private static String environmentOrDefault(String name, String defaultValue) {
+        String value = System.getenv(name);
+        return value == null || value.isBlank() ? defaultValue : value;
+    }
+
+    private static int integerEnvironmentOrDefault(String name, int defaultValue) {
+        String value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            int port = Integer.parseInt(value);
+            if (port < 1 || port > 65_535) {
+                throw new IllegalStateException(
+                    "Environment variable must be a valid port: " + name
+                );
+            }
+            return port;
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException(
+                "Environment variable must be an integer: " + name,
+                e
+            );
+        }
     }
 }

@@ -55,7 +55,32 @@ services:
       timeout: 5s
       retries: 5
 
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.21
+    container_name: etcd_coordinator
+    restart: unless-stopped
+    command:
+      - /usr/local/bin/etcd
+      - --name=aglet-etcd
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://127.0.0.1:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://127.0.0.1:2380
+      - --initial-cluster=aglet-etcd=http://127.0.0.1:2380
+      - --initial-cluster-state=new
+    ports:
+      - "127.0.0.1:2379:2379"
+    volumes:
+      - etcd_data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   postgres_data:
   mongodb_data:
   rabbitmq_data:
+  etcd_data:

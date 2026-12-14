@@ -84,6 +84,39 @@ public final class JobRepository {
         }
     }
 
+    public List<TaskSummary> findTasks(UUID jobId) throws SQLException {
+        String sql = """
+            SELECT id, task_type, status, attempt_count, max_attempts,
+                   result_payload::text AS result_payload_json,
+                   output_artifact_refs::text AS output_artifact_refs_json,
+                   failure_reason
+            FROM tasks
+            WHERE job_id = ?
+            ORDER BY task_key, id
+            """;
+        try (Connection connection =
+                 DriverManager.getConnection(jdbcUrl, username, password);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, jobId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<TaskSummary> tasks = new java.util.ArrayList<>();
+                while (resultSet.next()) {
+                    tasks.add(new TaskSummary(
+                        resultSet.getObject("id", UUID.class),
+                        resultSet.getString("task_type"),
+                        resultSet.getString("status"),
+                        resultSet.getInt("attempt_count"),
+                        resultSet.getInt("max_attempts"),
+                        resultSet.getString("result_payload_json"),
+                        resultSet.getString("output_artifact_refs_json"),
+                        resultSet.getString("failure_reason")
+                    ));
+                }
+                return List.copyOf(tasks);
+            }
+        }
+    }
+
     public boolean persistTaskPlan(UUID jobId, List<PlannedTask> tasks)
         throws SQLException {
         if (tasks.isEmpty()) {

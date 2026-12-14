@@ -6,6 +6,7 @@ import com.aglet.messaging.RabbitMqPublisher;
 import com.aglet.persistence.JobRepository;
 import com.aglet.persistence.OutboxRepository;
 import com.aglet.persistence.JobSummary;
+import com.aglet.persistence.TaskSummary;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -103,16 +104,21 @@ public final class ApiServer {
         }
 
         if (path.startsWith("/jobs/")) {
-            String jobId = path.substring("/jobs/".length());
-            if (!jobId.isEmpty() && !jobId.contains("/")) {
+            String[] pathParts = path.substring("/jobs/".length()).split("/", -1);
+            if (pathParts.length >= 1 && !pathParts[0].isEmpty()) {
                 if (!"GET".equals(exchange.getRequestMethod())) {
                     exchange.getResponseHeaders().set("Allow", "GET");
                     sendJson(exchange, 405, errorJson("Method Not Allowed"));
                     return;
                 }
-
-                handleGetJob(exchange, jobId);
-                return;
+                if (pathParts.length == 1) {
+                    handleGetJob(exchange, pathParts[0]);
+                    return;
+                }
+                if (pathParts.length == 2 && "result".equals(pathParts[1])) {
+                    handleGetJobResult(exchange, pathParts[0]);
+                    return;
+                }
             }
         }
 
@@ -134,6 +140,7 @@ public final class ApiServer {
         }
 
         JobSummary job;
+        java.util.List<TaskSummary> tasks;
         try {
             var result = jobRepository.findById(jobId);
             if (result.isEmpty()) {
@@ -141,6 +148,7 @@ public final class ApiServer {
                 return;
             }
             job = result.get();
+            tasks = jobRepository.findTasks(jobId);
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, "Could not read job status.", e);
             sendJson(exchange, 503, errorJson("Job status is temporarily unavailable"));
@@ -152,10 +160,111 @@ public final class ApiServer {
         response.put("workloadType", job.workloadType());
         response.put("status", job.status());
         response.put("createdAt", job.createdAt().toString());
+        response.set("taskCounts", taskCounts(tasks));
+        response.set("tasks", taskStatusArray(tasks));
         if (job.failureReason() != null) {
             response.put("failureReason", job.failureReason());
         }
         sendJson(exchange, 200, objectMapper.writeValueAsString(response));
+    }
+
+    private void handleGetJobResult(HttpExchange exchange, String rawJobId)
+        throws IOException {
+        UUID jobId;
+        try {
+            jobId = parseJobId(rawJobId);
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, errorJson("Invalid jobId"));
+            return;
+        }
+
+        JobSummary job;
+        java.util.List<TaskSummary> tasks;
+        try {
+            var result = jobRepository.findById(jobId);
+            if (result.isEmpty()) {
+                sendJson(exchange, 404, errorJson("Job Not Found"));
+                return;
+            }
+            job = result.get();
+            tasks = jobRepository.findTasks(jobId);
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Could not read job results.", e);
+            sendJson(exchange, 503, errorJson("Job results are temporarily unavailable"));
+            return;
+        }
+
+        if (!"SUCCEEDED".equals(job.status())) {
+            ObjectNode response = objectMapper.createObjectNode();
+            response.put(
+                "error",
+                "Job results are available only after successful completion"
+            );
+            response.put("status", job.status());
+            sendJson(exchange, 409, objectMapper.writeValueAsString(response));
+            return;
+        }
+
+        ObjectNode response = objectMapper.createObjectNode();
+        response.put("jobId", job.jobId().toString());
+        response.put("status", job.status());
+        var taskResults = response.putArray("tasks");
+        try {
+            for (TaskSummary task : tasks) {
+                ObjectNode taskResult = objectMapper.createObjectNode();
+                taskResult.put("taskId", task.taskId().toString());
+                taskResult.put("taskType", task.taskType());
+                taskResult.set(
+                    "resultPayload",
+                    objectMapper.readTree(task.resultPayloadJson())
+                );
+                taskResult.set(
+                    "outputArtifactRefs",
+                    objectMapper.readTree(task.outputArtifactRefsJson())
+                );
+                taskResults.add(taskResult);
+            }
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "Could not serialize persisted job results.", e);
+            sendJson(exchange, 500, errorJson("Could not serialize job results"));
+            return;
+        }
+        sendJson(exchange, 200, objectMapper.writeValueAsString(response));
+    }
+
+    private ObjectNode taskCounts(java.util.List<TaskSummary> tasks) {
+        ObjectNode counts = objectMapper.createObjectNode();
+        for (TaskSummary task : tasks) {
+            counts.put(task.status(), counts.path(task.status()).asInt() + 1);
+        }
+        return counts;
+    }
+
+    private com.fasterxml.jackson.databind.node.ArrayNode taskStatusArray(
+        java.util.List<TaskSummary> tasks
+    ) {
+        var taskArray = objectMapper.createArrayNode();
+        for (TaskSummary task : tasks) {
+            ObjectNode taskStatus = objectMapper.createObjectNode();
+            taskStatus.put("taskId", task.taskId().toString());
+            taskStatus.put("taskType", task.taskType());
+            taskStatus.put("status", task.status());
+            taskStatus.put("attemptCount", task.attemptCount());
+            taskStatus.put("maxAttempts", task.maxAttempts());
+            if (task.failureReason() != null) {
+                taskStatus.put("failureReason", task.failureReason());
+            }
+            taskArray.add(taskStatus);
+        }
+        return taskArray;
+    }
+
+    private UUID parseJobId(String rawJobId) {
+        UUID jobId = UUID.fromString(rawJobId);
+        if (!jobId.toString().equalsIgnoreCase(rawJobId)) {
+            throw new IllegalArgumentException("Invalid jobId");
+        }
+        return jobId;
     }
 
     private void handleCreateJob(HttpExchange exchange) throws IOException {

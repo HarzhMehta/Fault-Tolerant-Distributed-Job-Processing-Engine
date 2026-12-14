@@ -17,6 +17,10 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
     public static final String PLANNING_ROUTING_KEY = "planning.requested";
     public static final String TASK_ASSIGNMENT_QUEUE = "aglet.worker.tasks";
     public static final String TASK_ASSIGNMENT_ROUTING_KEY = "task.assignment.requested";
+    public static final String TASK_ASSIGNMENT_DEAD_LETTER_QUEUE =
+        "aglet.tasks.dead";
+    public static final String TASK_ASSIGNMENT_DEAD_LETTER_ROUTING_KEY =
+        "task.assignment.dead";
     public static final String TASK_RESULT_QUEUE = "aglet.task.results";
     public static final String TASK_RESULT_ROUTING_KEY = "task.result.reported";
     public static final String DEAD_LETTER_EXCHANGE = "aglet.dead";
@@ -120,6 +124,18 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
                 null
             );
             channel.queueBind(PLANNING_QUEUE, EXCHANGE, PLANNING_ROUTING_KEY);
+            channel.queueDeclare(
+                TASK_ASSIGNMENT_DEAD_LETTER_QUEUE,
+                true,
+                false,
+                false,
+                null
+            );
+            channel.queueBind(
+                TASK_ASSIGNMENT_DEAD_LETTER_QUEUE,
+                DEAD_LETTER_EXCHANGE,
+                TASK_ASSIGNMENT_DEAD_LETTER_ROUTING_KEY
+            );
             channel.queueDeclare(TASK_ASSIGNMENT_QUEUE, true, false, false, null);
             channel.queueBind(
                 TASK_ASSIGNMENT_QUEUE,

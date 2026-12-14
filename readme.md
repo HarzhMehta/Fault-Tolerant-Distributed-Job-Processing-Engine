@@ -394,6 +394,39 @@ Resources:
 - [AWS Builders Library](https://aws.amazon.com/builders-library/) — retries,
   overload, and dependency isolation
 
+#### Running the current distributed services locally
+
+The local Compose environment now includes PostgreSQL, MongoDB, RabbitMQ, and
+a **single-node development etcd**. This is for exercising coordinator
+leadership locally; it is not the three-member HA topology described by the
+HLD.
+
+1. Copy `.env.example` to `.env`, replace every placeholder password/token
+   with local values, and keep `.env` untracked.
+2. Start the infrastructure with `docker compose up -d`.
+3. Apply the database migrations:
+
+   ```powershell
+   .\scripts\run-service.ps1 migrate
+   ```
+
+4. Start each Java process in its own PowerShell terminal:
+
+   ```powershell
+   .\scripts\run-service.ps1 run com.aglet.coordinator.CoordinatorServer
+   .\scripts\run-service.ps1 run com.aglet.planner.PlannerServer
+   .\scripts\run-service.ps1 run com.aglet.api.ApiServer
+   .\scripts\run-service.ps1 run com.aglet.worker.WorkerServer
+   ```
+
+The runner imports process settings from `.env` and uses Maven to compile and
+launch the selected entry point. The worker currently handles
+`CSV_RECONCILE_PARTITION` tasks. The API exposes job/task status at
+`GET /jobs/{jobId}` and successful task result metadata and GridFS references
+at `GET /jobs/{jobId}/result`. Run `mvn test` for the local unit-test suite.
+The end-to-end Docker flow and coordinator failover still require integration
+verification.
+
 #### Core Phase 7: Scheduling, Workloads, and Extensions
 
 - Implement and evaluate FIFO, priority, least-loaded, capability-aware, and
