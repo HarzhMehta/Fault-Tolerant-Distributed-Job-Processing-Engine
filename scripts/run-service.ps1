@@ -35,6 +35,12 @@ if (-not $env:AGLET_DB_USER) {
 if (-not $env:AGLET_DB_PASSWORD) {
     $env:AGLET_DB_PASSWORD = $env:POSTGRES_PASSWORD
 }
+if (-not $env:AGLET_DB_URL) {
+    if (-not $env:POSTGRES_DB) {
+        throw "Set AGLET_DB_URL or POSTGRES_DB in .env."
+    }
+    $env:AGLET_DB_URL = "jdbc:postgresql://127.0.0.1:5432/$env:POSTGRES_DB"
+}
 
 Set-Location $projectRoot
 if ($Mode -eq "migrate") {
