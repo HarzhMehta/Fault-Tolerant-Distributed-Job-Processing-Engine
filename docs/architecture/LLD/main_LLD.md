@@ -35,9 +35,10 @@ packages later; the final build layout is not decided.
 | Artifact access | Stream files to/from MongoDB GridFS and expose opaque artifact references to other modules. |
 
 The API and workers stream bytes to GridFS; the coordinator does not proxy
-large artifacts. Workers must not get database credentials through messages.
-The worker claim/heartbeat transport and exact credential/authorization model
-remain open.
+large artifacts. Workers claim tasks and renew leases through an internal
+HTTP control API hosted by the active coordinator. Workers must not get
+database credentials through messages. Authentication and authorization for
+the control API remain open.
 
 ## 3. Core concepts
 
@@ -216,8 +217,8 @@ queue names, routing keys, retry queues, and dead-letter policy are deferred.
 ## 8. Lease, heartbeat, and fencing rules
 
 - A worker holds a renewable lease for a claimed task attempt.
-- Heartbeats extend the lease through the coordinator-approved control path;
-  workers do not update PostgreSQL directly under broad credentials.
+- Workers claim and renew leases through the coordinator's internal HTTP
+  control API; they do not update PostgreSQL directly under broad credentials.
 - A missed heartbeat does not prove a worker is dead; it means the lease
   eventually expires and duplicate execution is possible.
 - A new attempt receives a fencing token that is newer than the old attempt's
@@ -293,7 +294,7 @@ topologies belong to the implementation phase.
 
 - Java package/Maven module layout and service entry points.
 - REST request/response types and error mapping.
-- Worker claim/heartbeat protocol and exact lease/fencing representation.
+- Exact lease/fencing representation and worker-control authentication.
 - PostgreSQL tables, indexes, locking strategy, and migration tool.
 - RabbitMQ queue topology, retry routing, and dead-letter handling.
 - Task retry/backoff policy, scheduling fairness, and backpressure limits.

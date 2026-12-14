@@ -33,7 +33,7 @@ flowchart LR
     PG <--> CoordinatorA
     CoordinatorA -->|Task outbox events| Outbox
     Rabbit -->|Task assignments| Workers
-    Workers -->|Claim / renew lease<br/>transport TBD| CoordinatorA
+    Workers -->|Internal HTTP claim / renew lease| CoordinatorA
     Workers -->|Read input / write attempt artifacts| GridFS
     Workers -->|Publish results| Rabbit
     Rabbit -->|Consume result after failover| CoordinatorA
@@ -107,8 +107,7 @@ The following are intentionally not fixed by this draft:
 
 - Quantitative throughput, maximum DAG size, task-duration distribution, and
   numeric RTO.
-- Worker claim/heartbeat transport (gRPC, an API, or a RabbitMQ control
-  message).
+- Worker-control HTTP schemas, authentication, and lease timing.
 - Exact HTTP and message schemas, database tables, migrations, and
   PostgreSQL failover tooling.
 - Authentication/authorization, artifact retention, orphan cleanup schedule,

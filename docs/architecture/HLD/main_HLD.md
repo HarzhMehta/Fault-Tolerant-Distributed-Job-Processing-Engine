@@ -58,9 +58,9 @@ The components and their main data flow are shown in
 - **etcd** elects the active coordinator and provides a monotonically
   increasing leadership epoch/fencing authority.
 
-The exact worker claim/heartbeat transport and the PostgreSQL failover manager
-remain open decisions. Workers must not receive database credentials in
-messages.
+Workers claim tasks and renew leases through an internal HTTP control API
+hosted by the active coordinator. The PostgreSQL failover manager remains an
+open decision. Workers must not receive database credentials in messages.
 
 ## 4. Submission and planning
 
@@ -112,10 +112,10 @@ worker must obtain a durable claim before acknowledging its RabbitMQ
 assignment. Claiming records the attempt and lease in PostgreSQL; the exact
 claim RPC/message path is TBD.
 
-Workers renew leases with heartbeats. If renewals stop, the coordinator
-expires the attempt and schedules a retry when policy allows. Fencing tokens
-ensure that a former worker cannot commit a result after a newer attempt has
-taken ownership.
+Workers claim assignments and renew leases through the coordinator's internal
+HTTP control API. If renewals stop, the coordinator expires the attempt and
+schedules a retry when policy allows. Fencing tokens ensure that a former
+worker cannot commit a result after a newer attempt has taken ownership.
 
 ## 6. Result processing
 
@@ -238,7 +238,8 @@ traffic, and failover events.
 
 - Numeric throughput, maximum job/DAG size, task duration, and coordinator
   failover RTO.
-- Worker claim and heartbeat transport and its timeout/lease values.
+- Internal HTTP claim/heartbeat request schemas, authentication, and
+  timeout/lease values.
 - PostgreSQL HA/failover manager and operational behavior during promotion.
 - Exact REST/message contracts, persistence schema, database migrations, and
   outbox relay deployment.
