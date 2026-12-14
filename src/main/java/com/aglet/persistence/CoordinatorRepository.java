@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class CoordinatorRepository {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
@@ -903,7 +904,11 @@ public final class CoordinatorRepository {
 
     private static long retryDelaySeconds(int attemptCount) {
         int exponent = Math.max(0, Math.min(attemptCount - 1, 5));
-        return Math.min(MAX_RETRY_DELAY_SECONDS, 2L << exponent);
+        long ceiling = Math.min(MAX_RETRY_DELAY_SECONDS, 2L << exponent);
+        return ThreadLocalRandom.current().nextLong(
+            Math.max(1, ceiling / 2),
+            ceiling + 1
+        );
     }
 
     private static void requirePositiveBatchSize(int batchSize) {
