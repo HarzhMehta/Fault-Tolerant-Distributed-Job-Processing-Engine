@@ -6,14 +6,21 @@ import com.mongodb.ServerAddress;
 import com.mongodb.WriteConcern;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoCursor;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.gridfs.GridFSBucket;
 import com.mongodb.client.gridfs.GridFSBuckets;
+import com.mongodb.client.gridfs.model.GridFSFile;
 import com.mongodb.client.gridfs.model.GridFSUploadOptions;
+import com.mongodb.client.model.Filters;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 public final class GridFsArtifactStore implements AutoCloseable {
@@ -53,6 +60,35 @@ public final class GridFsArtifactStore implements AutoCloseable {
         GridFSUploadOptions options = new GridFSUploadOptions()
             .metadata(new Document("contentType", contentType));
         return bucket.uploadFromStream(filename, content, options);
+    }
+
+    public ObjectId upload(Path file, String filename, String contentType)
+        throws IOException {
+        try (InputStream content = Files.newInputStream(file)) {
+            return upload(filename, contentType, content);
+        }
+    }
+
+    public void downloadTo(String artifactRef, Path destination) throws IOException {
+        ObjectId objectId;
+        try {
+            objectId = new ObjectId(artifactRef);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid GridFS artifact reference.", e);
+        }
+
+        try (MongoCursor<GridFSFile> matches =
+                 bucket.find(Filters.eq("_id", objectId)).iterator()) {
+            if (!matches.hasNext()) {
+                throw new IllegalArgumentException(
+                    "GridFS artifact does not exist: " + artifactRef
+                );
+            }
+        }
+
+        try (OutputStream output = Files.newOutputStream(destination)) {
+            bucket.downloadToStream(objectId, output);
+        }
     }
 
     @Override

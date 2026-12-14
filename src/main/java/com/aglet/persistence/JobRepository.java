@@ -6,6 +6,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -56,7 +57,7 @@ public final class JobRepository {
 
     public Optional<JobSummary> findById(UUID jobId) throws SQLException {
         String sql = """
-            SELECT id, workload_type, status, created_at
+            SELECT id, workload_type, status, created_at, failure_reason
             FROM jobs
             WHERE id = ?
             """;
@@ -76,9 +77,148 @@ public final class JobRepository {
                     resultSet.getObject("id", UUID.class),
                     resultSet.getString("workload_type"),
                     resultSet.getString("status"),
-                    createdAt.toInstant()
+                    createdAt.toInstant(),
+                    resultSet.getString("failure_reason")
                 ));
             }
+        }
+    }
+
+    public boolean persistTaskPlan(UUID jobId, List<PlannedTask> tasks)
+        throws SQLException {
+        if (tasks.isEmpty()) {
+            throw new IllegalArgumentException("A task plan must contain at least one task.");
+        }
+
+        try (Connection connection =
+                 DriverManager.getConnection(jdbcUrl, username, password)) {
+            connection.setAutoCommit(false);
+            try {
+                if (!lockPlanningJob(connection, jobId)) {
+                    connection.rollback();
+                    return false;
+                }
+
+                for (PlannedTask task : tasks) {
+                    insertTask(connection, jobId, task);
+                    insertAssignmentEvent(connection, jobId, task);
+                }
+                markJobQueued(connection, jobId);
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                rollback(connection, e);
+                throw e;
+            }
+        }
+    }
+
+    public boolean isPlanning(UUID jobId) throws SQLException {
+        String sql = "SELECT 1 FROM jobs WHERE id = ? AND status = 'PLANNING'";
+        try (Connection connection =
+                 DriverManager.getConnection(jdbcUrl, username, password);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, jobId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        }
+    }
+
+    public boolean markPlanningFailed(UUID jobId, String reason)
+        throws SQLException {
+        String sql = """
+            UPDATE jobs
+            SET status = 'PLANNING_FAILED',
+                failure_reason = ?,
+                updated_at = now()
+            WHERE id = ? AND status = 'PLANNING'
+            """;
+
+        try (Connection connection =
+                 DriverManager.getConnection(jdbcUrl, username, password);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, reason);
+            statement.setObject(2, jobId);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    private static boolean lockPlanningJob(Connection connection, UUID jobId)
+        throws SQLException {
+        String sql = "SELECT status FROM jobs WHERE id = ? FOR UPDATE";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, jobId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next()
+                    && "PLANNING".equals(resultSet.getString("status"));
+            }
+        }
+    }
+
+    private static void insertTask(
+        Connection connection,
+        UUID jobId,
+        PlannedTask task
+    ) throws SQLException {
+        String sql = """
+            INSERT INTO tasks (
+                id, job_id, task_key, task_type, parameters,
+                input_artifact_refs, max_attempts
+            )
+            VALUES (?, ?, ?, ?, ?::jsonb, ?::jsonb, ?)
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, task.taskId());
+            statement.setObject(2, jobId);
+            statement.setString(3, task.taskKey());
+            statement.setString(4, task.taskType());
+            statement.setString(5, task.parametersJson());
+            statement.setString(6, task.inputArtifactRefsJson());
+            statement.setInt(7, task.maxAttempts());
+            statement.executeUpdate();
+        }
+    }
+
+    private static void insertAssignmentEvent(
+        Connection connection,
+        UUID jobId,
+        PlannedTask task
+    ) throws SQLException {
+        String sql = """
+            INSERT INTO outbox_events (id, job_id, event_type, payload)
+            VALUES (?, ?, 'TASK_ASSIGNMENT_REQUESTED', ?::jsonb)
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, task.assignmentEventId());
+            statement.setObject(2, jobId);
+            statement.setString(3, task.assignmentPayloadJson());
+            statement.executeUpdate();
+        }
+    }
+
+    private static void markJobQueued(Connection connection, UUID jobId)
+        throws SQLException {
+        String sql = """
+            UPDATE jobs
+            SET status = 'QUEUED', updated_at = now()
+            WHERE id = ? AND status = 'PLANNING'
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, jobId);
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException(
+                    "Job stopped being eligible for planning: " + jobId
+                );
+            }
+        }
+    }
+
+    private static void rollback(Connection connection, Exception originalError) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackError) {
+            originalError.addSuppressed(rollbackError);
         }
     }
 

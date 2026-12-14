@@ -152,6 +152,9 @@ public final class ApiServer {
         response.put("workloadType", job.workloadType());
         response.put("status", job.status());
         response.put("createdAt", job.createdAt().toString());
+        if (job.failureReason() != null) {
+            response.put("failureReason", job.failureReason());
+        }
         sendJson(exchange, 200, objectMapper.writeValueAsString(response));
     }
 

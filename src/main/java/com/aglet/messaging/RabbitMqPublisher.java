@@ -15,6 +15,11 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
     public static final String EXCHANGE = "aglet.events";
     public static final String PLANNING_QUEUE = "aglet.planning.requests";
     public static final String PLANNING_ROUTING_KEY = "planning.requested";
+    public static final String TASK_ASSIGNMENT_QUEUE = "aglet.worker.tasks";
+    public static final String TASK_ASSIGNMENT_ROUTING_KEY = "task.assignment.requested";
+    public static final String DEAD_LETTER_EXCHANGE = "aglet.dead";
+    public static final String PLANNING_DEAD_LETTER_QUEUE = "aglet.planning.dead";
+    public static final String PLANNING_DEAD_LETTER_ROUTING_KEY = "planning.dead";
     private static final long CONFIRM_TIMEOUT_MILLIS = 5_000;
 
     private final ConnectionFactory factory;
@@ -90,8 +95,33 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
         try {
             channel = connection.createChannel();
             channel.exchangeDeclare(EXCHANGE, "direct", true);
-            channel.queueDeclare(PLANNING_QUEUE, true, false, false, null);
+            channel.exchangeDeclare(DEAD_LETTER_EXCHANGE, "direct", true);
+            channel.queueDeclare(
+                PLANNING_DEAD_LETTER_QUEUE,
+                true,
+                false,
+                false,
+                null
+            );
+            channel.queueBind(
+                PLANNING_DEAD_LETTER_QUEUE,
+                DEAD_LETTER_EXCHANGE,
+                PLANNING_DEAD_LETTER_ROUTING_KEY
+            );
+            channel.queueDeclare(
+                PLANNING_QUEUE,
+                true,
+                false,
+                false,
+                null
+            );
             channel.queueBind(PLANNING_QUEUE, EXCHANGE, PLANNING_ROUTING_KEY);
+            channel.queueDeclare(TASK_ASSIGNMENT_QUEUE, true, false, false, null);
+            channel.queueBind(
+                TASK_ASSIGNMENT_QUEUE,
+                EXCHANGE,
+                TASK_ASSIGNMENT_ROUTING_KEY
+            );
             channel.confirmSelect();
             channel.addReturnListener(returnedMessage::set);
         } catch (IOException | RuntimeException e) {
@@ -133,6 +163,9 @@ public final class RabbitMqPublisher implements OutboxEventPublisher, AutoClosea
     private static String routingKeyFor(String eventType) {
         if ("JOB_PLANNING_REQUESTED".equals(eventType)) {
             return PLANNING_ROUTING_KEY;
+        }
+        if ("TASK_ASSIGNMENT_REQUESTED".equals(eventType)) {
+            return TASK_ASSIGNMENT_ROUTING_KEY;
         }
         throw new IllegalArgumentException(
             "No RabbitMQ routing key configured for event type: " + eventType

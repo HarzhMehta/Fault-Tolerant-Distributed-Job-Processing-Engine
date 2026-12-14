@@ -72,6 +72,8 @@ The design direction is:
   artifact reference.
 - `POST /jobs`: submit a workload type, parameters, and artifact references;
   return `202 Accepted` with a job ID and a planning status.
+- For `csv-transactions`, `artifactRefs` maps `bankStatement` and `ledger`
+  roles to previously uploaded artifact IDs.
 - `GET /jobs/{jobId}`: read generic job/task execution status.
 - A result query returns result metadata and artifact references, not large
   file contents.
@@ -125,14 +127,12 @@ atomically.
 
 An assignment message contains identifiers, small task parameters, and
 artifact references. It does not carry large content or credentials. A
-worker must obtain a durable claim before acknowledging its RabbitMQ
-assignment. Claiming records the attempt and lease in PostgreSQL; the exact
-claim RPC/message path is TBD.
-
-Workers claim assignments and renew leases through the coordinator's internal
-HTTP control API. If renewals stop, the coordinator expires the attempt and
-schedules a retry when policy allows. Fencing tokens ensure that a former
-worker cannot commit a result after a newer attempt has taken ownership.
+worker obtains a durable claim through the coordinator's internal HTTP
+control API before acknowledging its RabbitMQ assignment. Claiming records
+the attempt and lease in PostgreSQL. If renewals stop, the coordinator expires
+the attempt and schedules a retry when policy allows. Fencing tokens ensure
+that a former worker cannot commit a result after a newer attempt has taken
+ownership.
 
 ## 6. Result processing
 

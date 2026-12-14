@@ -129,14 +129,16 @@ creation.
 
 - Message/event identity
 - `jobId` and `taskId`
-- Attempt identity/number and fencing token, as defined by the claim protocol
 - Task type and small parameters
 - Input artifact references
 - Trace/correlation identity
 
+This message is a dispatch offer, not an execution claim. A worker obtains
+the attempt identity, attempt number, and fencing token from the coordinator's
+internal HTTP claim endpoint before acknowledging the RabbitMQ message.
+
 Do not include large file contents, database credentials, or broker
-credentials. The exact relationship between dispatch and claim is an open
-protocol decision.
+credentials.
 
 ### Worker result
 
@@ -179,11 +181,11 @@ A duplicate planning request must not create another logical DAG.
 
 ### 6.3 Claiming and acknowledging an assignment
 
-The worker requests a claim using the unresolved worker-control transport.
-The claim is accepted only if the task is still eligible and the coordinator
-holds valid leadership. PostgreSQL records the attempt, worker identity,
-lease, and fencing token before the worker acknowledges the RabbitMQ
-assignment and starts execution.
+The worker requests a claim through the coordinator's internal HTTP control
+API. The claim is accepted only if the task is still eligible and the
+coordinator holds valid leadership. PostgreSQL records the attempt, worker
+identity, lease, and fencing token before the worker acknowledges the
+RabbitMQ assignment and starts execution.
 
 If the claim is not durably recorded, the worker must not begin execution or
 acknowledge the assignment.

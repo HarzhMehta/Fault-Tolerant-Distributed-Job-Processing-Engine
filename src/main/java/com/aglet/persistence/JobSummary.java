@@ -7,6 +7,7 @@ public record JobSummary(
     UUID jobId,
     String workloadType,
     String status,
-    Instant createdAt
+    Instant createdAt,
+    String failureReason
 ) {
 }
