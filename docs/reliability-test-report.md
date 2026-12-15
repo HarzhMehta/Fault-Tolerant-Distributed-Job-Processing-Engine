@@ -9,7 +9,7 @@
 | Check | Result | Evidence |
 |---|---|---|
 | Application readiness | PASS | API `/health` and coordinator `:8082/health` returned HTTP 200 |
-| Full Java build and unit tests | PASS | `mvn --batch-mode --no-transfer-progress verify`; exit code 0; 18 tests across 8 suites, no failures/errors/skips |
+| Full Java build and unit tests | PASS | Latest `mvn --batch-mode --no-transfer-progress verify`; exit code 0; 37 tests across 14 test classes, no failures/errors/skips |
 | PowerShell harness syntax | PASS | 6 scripts/modules parsed without errors |
 | API contract and persistence | PASS | Exit code 0; invalid request 400, invalid token 401, job read-back and successful reconciliation |
 | RabbitMQ outage and outbox recovery | PASS | Exit code 0; job persisted while broker was stopped, then succeeded after broker recovery |
@@ -54,6 +54,18 @@ The generated bank and ledger inputs contained 1,000,000 identical, valid rows e
 | Distributed throughput | 28,531.05 matched pairs/s |
 
 This is one local run with one worker process and eight CSV partitions. The oracle validates this deterministic all-matching dataset; it is not a general independent implementation of every CSV reconciliation rule. Raw metrics: [`target/million-row-results-20261215-090140.json`](../target/million-row-results-20261215-090140.json). The reusable harness is [`scripts/tests/million-row-evaluation.ps1`](../scripts/tests/million-row-evaluation.ps1).
+
+The million-row runtime benchmark predates the generic workload registry and
+OCR changes. The latest source passes Maven verification, but the CSV runtime
+benchmark has not yet been rerun against the updated service processes.
+
+### OCR workload checks
+
+The OCR planner and task handler are registered in the API/planner/worker
+paths. Unit tests cover embedded-text PDF extraction, scanned-PDF page
+rendering through a fake OCR engine, raster-image dispatch, invalid input,
+language validation, and size bounds. Tesseract is not installed on this host,
+so no real-engine recognition or distributed OCR job has been measured.
 
 ## Failure and Contract Scenarios
 
@@ -115,10 +127,11 @@ An initial contract-harness attempt exposed a helper bug: PowerShell treated an 
 | Coordinator and worker recovery, fencing, duplicate delivery | Partial / unverified | Coordinator process failover and RabbitMQ outage were exercised; worker termination, stale-result rejection, duplicate delivery, and restart-with-in-flight-work still need explicit tests |
 | Full minimum failure matrix | Not complete | PostgreSQL/MongoDB failure, delayed heartbeat, slow/poison task, queue overload, and network delay/loss have not been evaluated |
 | Scheduling strategies and admission control (Phase 7) | Not implemented | FIFO/priority/least-loaded/capability-aware/fair-share scheduling, batching, queue limits, and admission control remain |
-| OCR/document and LLM workloads (Phase 7) | Not implemented | Only CSV reconciliation is currently built |
+| Workload registry and OCR/document support | Partial | Generic API/planner/worker registries and a PDF/image OCR path are implemented and unit-tested; actual Tesseract execution and distributed OCR remain unverified |
+| LLM inference workload (Phase 7) | Not implemented | No LLM client, inference planner, or model-aware worker capability is implemented |
 | Metrics, traces, and dashboards | Not implemented | Structured application logs exist; metrics/tracing/dashboard evidence is absent |
 | Multi-node HA deployment | Not implemented | Local Compose uses single-node PostgreSQL, RabbitMQ, etcd, and MongoDB |
 | Continuous integration | Configured, hosted run pending | `.github/workflows/ci.yml` runs Maven verification and parses PowerShell harnesses; equivalent checks passed locally |
 | Final project deliverables | Partial | HLD/LLD, source, CSV flow, and benchmark evidence exist; ADRs, repeatable worker-scaling benchmarks, dashboards, and demonstration materials remain |
 
-Accordingly, the verified result is a **working distributed CSV core with a passing 1M-row local evaluation**, not completion of every roadmap item in `readme.md` or HA guarantees in the HLD.
+Accordingly, the verified result remains a **working distributed CSV core with a passing pre-refactor 1M-row local evaluation** and a newly unit-tested OCR implementation. This is not completion of every roadmap item in `readme.md`, a runtime OCR sign-off, or HA guarantees in the HLD.

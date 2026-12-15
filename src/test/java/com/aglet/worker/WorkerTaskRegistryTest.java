@@ -20,6 +20,7 @@ class WorkerTaskRegistryTest {
         WorkerTaskRegistry registry = WorkerTaskRegistry.builtIns();
 
         assertTrue(registry.find(CsvReconciliationHandler.TASK_TYPE).isPresent());
+        assertTrue(registry.find(OcrDocumentHandler.TASK_TYPE).isPresent());
         assertTrue(registry.find("unknown-task").isEmpty());
     }
 

@@ -19,6 +19,7 @@
         <rabbitmq.version>5.37.1</rabbitmq.version>
         <commons-csv.version>1.14.1</commons-csv.version>
         <jetcd.version>0.8.8</jetcd.version>
+        <pdfbox.version>3.0.5</pdfbox.version>
     </properties>
 
     <dependencies>
@@ -68,6 +69,11 @@
             <groupId>io.etcd</groupId>
             <artifactId>jetcd-core</artifactId>
             <version>${jetcd.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
         </dependency>
     </dependencies>
 

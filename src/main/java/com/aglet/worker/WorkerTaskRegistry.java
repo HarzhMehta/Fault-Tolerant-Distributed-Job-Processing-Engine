@@ -32,7 +32,10 @@ public final class WorkerTaskRegistry {
 
     public static WorkerTaskRegistry builtIns() {
         return new WorkerTaskRegistry(
-            List.of(new CsvReconciliationHandler())
+            List.of(
+                new CsvReconciliationHandler(),
+                new OcrDocumentHandler()
+            )
         );
     }
 

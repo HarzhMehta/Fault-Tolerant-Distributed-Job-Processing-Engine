@@ -92,16 +92,18 @@ public final class PlannerServer implements AutoCloseable {
             channel.basicQos(1);
             channel.confirmSelect();
 
+            JobRepository jobRepository = JobRepository.fromEnvironment();
             CsvPlanner csvPlanner = new CsvPlanner(
-                JobRepository.fromEnvironment(),
+                jobRepository,
                 artifactStore,
                 integerEnvironmentOrDefault("AGLET_CSV_PARTITIONS", 8)
             );
+            OcrPlanner ocrPlanner = new OcrPlanner(jobRepository);
             PlannerServer server = new PlannerServer(
                 artifactStore,
                 connection,
                 channel,
-                new PlannerRegistry(List.of(csvPlanner))
+                new PlannerRegistry(List.of(csvPlanner, ocrPlanner))
             );
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 try {

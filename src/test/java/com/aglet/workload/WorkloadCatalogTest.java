@@ -23,6 +23,15 @@ class WorkloadCatalogTest {
     }
 
     @Test
+    void builtInsDeclareDocumentOcrInputRole() {
+        WorkloadDescriptor workload = WorkloadCatalog.builtIns()
+            .find(WorkloadTypes.DOCUMENT_OCR)
+            .orElseThrow();
+
+        assertEquals(Set.of("document"), workload.requiredArtifactRoles());
+    }
+
+    @Test
     void rejectsDuplicateWorkloadTypes() {
         WorkloadDescriptor descriptor = new WorkloadDescriptor(
             "csv-transactions",

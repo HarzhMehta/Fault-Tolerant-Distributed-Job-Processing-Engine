@@ -14,9 +14,9 @@ This design describes how the distributed core should preserve its invariants
 across service and process boundaries. It does not replace the completed
 single-process Stage 1 prototype or prescribe its classes.
 
-The CSV workload is one built-in workload module. The engine operates on
-generic jobs, task types, dependency edges, attempts, leases, and artifact
-references; it does not interpret CSV business outcomes.
+CSV reconciliation and document OCR are built-in workload modules. The engine
+operates on generic jobs, task types, dependency edges, attempts, leases, and
+artifact references; it does not interpret workload-specific results.
 
 The initial CSV workload reconciles a bank-statement artifact against a
 ledger artifact. Both inputs use the same `transaction_id` or `utr_number`
@@ -24,6 +24,12 @@ header, plus `customer_id`, `amount`, and `currency`. Planning partitions by
 the shared key; duplicate keys are reported as ambiguous and not paired.
 Matched amounts are compared as ledger minus bank statement. Invalid rows are
 reported while processing continues, and currency conversion is out of scope.
+
+The OCR workload accepts one PDF or raster-image artifact per job. Text-based
+PDFs use PDFBox extraction; scanned PDF pages are rendered and sent to
+Tesseract, while raster images go directly to Tesseract. The optional
+`language` parameter defaults to `eng`; each worker must have Tesseract and the
+requested language data installed.
 
 ## 2. Logical modules
 

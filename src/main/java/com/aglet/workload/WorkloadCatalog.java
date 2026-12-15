@@ -28,6 +28,10 @@ public final class WorkloadCatalog {
             new WorkloadDescriptor(
                 WorkloadTypes.CSV_TRANSACTIONS,
                 java.util.Set.of("bankStatement", "ledger")
+            ),
+            new WorkloadDescriptor(
+                WorkloadTypes.DOCUMENT_OCR,
+                java.util.Set.of("document")
             )
         ));
     }

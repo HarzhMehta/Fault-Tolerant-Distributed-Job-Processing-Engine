@@ -26,7 +26,7 @@ A fault-tolerant distributed job-processing engine written primarily in Java.
 
 A user submits a large piece of work called a *job*. Aglet divides the job into smaller **tasks**, distributes those tasks across multiple worker processes, tracks their execution, retries failures and combines the results.
 
-The first supported workload will process large CSV transaction files. Document processing and AI inference may be added later as built-in workload modules.
+The first supported workload processes large CSV transaction files. A second built-in workload extracts text from individual PDF and raster-image artifacts using PDFBox and Tesseract; LLM inference remains a planned workload module.
 
 This project has two goals:
 
@@ -420,8 +420,23 @@ HLD.
    ```
 
 The runner imports process settings from `.env` and uses Maven to compile and
-launch the selected entry point. The worker currently handles
-`CSV_RECONCILE_PARTITION` tasks. The API exposes job/task status at
+launch the selected entry point. The worker handles `CSV_RECONCILE_PARTITION`
+and `OCR_DOCUMENT` tasks. PDF text extraction uses PDFBox; scanned PDFs and
+raster images use Tesseract. Install Tesseract and the requested language data
+on every worker host. Set `AGLET_TESSERACT_COMMAND` if the executable is not on
+`PATH`; `AGLET_OCR_TIMEOUT_SECONDS` bounds each OCR process. Submit an OCR job
+with workload type `document-ocr`, artifact role `document`, and optional
+`parameters.language` (a three-letter Tesseract code such as `eng`):
+
+```json
+{
+  "workloadType": "document-ocr",
+  "parameters": { "language": "eng" },
+  "artifactRefs": { "document": "<uploaded-artifact-id>" }
+}
+```
+
+The API exposes job/task status at
 `GET /jobs/{jobId}` and successful task result metadata and GridFS references
 at `GET /jobs/{jobId}/result`; submit `POST /jobs/{jobId}/cancel` to request
 best-effort cancellation. Run `mvn test` for the local unit-test suite.
@@ -441,9 +456,8 @@ for measured results, failure checks, and unverified project requirements.
 
 - Implement and evaluate FIFO, priority, least-loaded, capability-aware, and
   fair-share scheduling, plus batching, queue limits, and admission control.
-- Extend the workload system with OCR/document extraction and LLM-inference
-  handlers, model-aware worker capabilities, model caching, request batching,
-  and large-result storage.
+- Extend the workload system with LLM-inference handlers, model-aware worker
+  capabilities, model caching, request batching, and large-result storage.
 - Preserve the shared execution, persistence, and recovery behavior across
   workloads.
 

@@ -13,10 +13,10 @@ Aglet is a Java job-processing platform. A client submits a workload request;
 Aglet turns it into a task DAG, executes eligible tasks in separate worker
 processes, recovers from failures, and exposes durable job status and results.
 
-The first built-in workload is CSV transaction processing. The engine's job,
-task, messaging, scheduling, persistence, retry, and recovery mechanisms are
-generic. Workload-specific planners and handlers are built into Aglet; users
-do not upload executable code.
+The built-in workloads are CSV transaction processing and document OCR. The
+engine's job, task, messaging, scheduling, persistence, retry, and recovery
+mechanisms are generic. Workload-specific planners and handlers are built into
+Aglet; users do not upload executable code.
 
 The current deployment/evaluation target is local Docker. The architecture
 includes HA behavior to learn and test, but numeric capacity and failover-time
@@ -74,6 +74,9 @@ The design direction is:
   return `202 Accepted` with a job ID and a planning status.
 - For `csv-transactions`, `artifactRefs` maps `bankStatement` and `ledger`
   roles to previously uploaded artifact IDs.
+- For `document-ocr`, `artifactRefs` maps `document` to one previously
+  uploaded PDF or raster-image artifact; optional `parameters.language`
+  selects Tesseract language data and defaults to `eng`.
 - `GET /jobs/{jobId}`: read generic job/task execution status.
 - A result query returns result metadata and artifact references, not large
   file contents.
@@ -116,6 +119,15 @@ states for matched, amount-mismatched, missing-side, duplicate, and invalid
 records. The amount difference is `ledger amount - bank-statement amount`.
 The initial workload assumes compatible currencies and does not perform FX
 conversion.
+
+### 4.4 Document OCR workload
+
+The OCR workload accepts one PDF or raster image per job. PDFBox extracts
+embedded text when available and renders scanned PDF pages for Tesseract OCR
+otherwise. PNG, JPEG, GIF, BMP, and TIFF inputs are sent directly to Tesseract.
+The worker bounds input size, PDF page count, extracted text size, and each
+Tesseract process duration. Tesseract and the requested language data must be
+installed on every worker host; text-based PDFs do not require Tesseract.
 
 ## 5. Task scheduling and worker execution
 
