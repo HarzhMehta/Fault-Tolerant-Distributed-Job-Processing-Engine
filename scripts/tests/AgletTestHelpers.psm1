@@ -1,7 +1,7 @@
 Add-Type -AssemblyName System.Net.Http
 
 $script:AgletHttpClient = [System.Net.Http.HttpClient]::new()
-$script:AgletHttpClient.Timeout = [TimeSpan]::FromSeconds(15)
+$script:AgletHttpClient.Timeout = [TimeSpan]::FromSeconds(120)
 
 function Invoke-AgletHttp {
     param(

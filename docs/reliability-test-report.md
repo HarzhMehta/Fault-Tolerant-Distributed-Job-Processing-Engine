@@ -1,18 +1,20 @@
 # Reliability and Load Test Report
 
-**Generated:** 2026-12-14
+**Generated:** 2026-12-15
 **Target:** Local Aglet development deployment (`http://127.0.0.1:8080`)
-**Overall:** PASS for the bounded local scenarios below; this is not a production-capacity or multi-node HA sign-off.
+**Evaluation verdict:** Core CSV path passed the recorded local scenarios; the full project is **not complete** and this is not a production-capacity or multi-node HA sign-off.
 
 ## Summary
 
 | Check | Result | Evidence |
 |---|---|---|
 | Application readiness | PASS | API `/health` and coordinator `:8082/health` returned HTTP 200 |
-| Java unit tests | PASS | `mvn -q test`; exit code 0; 18 tests across 8 suites, no failures/errors/skips |
+| Full Java build and unit tests | PASS | `mvn --batch-mode --no-transfer-progress verify`; exit code 0; 18 tests across 8 suites, no failures/errors/skips |
+| PowerShell harness syntax | PASS | 6 scripts/modules parsed without errors |
 | API contract and persistence | PASS | Exit code 0; invalid request 400, invalid token 401, job read-back and successful reconciliation |
 | RabbitMQ outage and outbox recovery | PASS | Exit code 0; job persisted while broker was stopped, then succeeded after broker recovery |
 | Staged load | PASS | Exit code 0; 13 jobs, 465,000 matched row pairs, 104 tasks and 104 output artifacts |
+| Million-row acceptance | PASS | Exit code 0; 1,000,000 distributed matches agreed with a sequential exact-row oracle |
 | Coordinator process failover | PASS | Prior local experiment: worker completed an 8-task job after primary coordinator stopped and standby became leader |
 | Browser E2E | N/A | API/messaging service; no browser UI |
 
@@ -31,6 +33,27 @@ The harness uploads two generated CSV files per stage, submits all jobs concurre
 Machine free memory was approximately 4.3 GB after the run. Resource usage was not sampled continuously during the load stages, so this report does not claim peak CPU or memory consumption.
 
 Raw stage metrics: [`target/stress-results-20261214-223916.json`](../target/stress-results-20261214-223916.json)
+
+### One-million-row acceptance
+
+Command:
+
+```powershell
+.\scripts\tests\million-row-evaluation.ps1 -ApiBaseUrl 'http://127.0.0.1:8080' -RowsPerInput 1000000 -TimeoutSeconds 900
+```
+
+The generated bank and ledger inputs contained 1,000,000 identical, valid rows each. A separate sequential reader compared every corresponding input row and produced the expected match count before submission. The distributed job returned the same **1,000,000 `MATCHED`** outcomes, with no other reconciliation outcomes, across 8 tasks and 8 output artifacts.
+
+| Metric | Result |
+|---|---:|
+| Combined input size | 90,000,080 bytes |
+| Input generation | 2.93 s |
+| Sequential exact-row oracle | 0.90 s |
+| Upload, planning, execution, polling, and result retrieval | 35.05 s |
+| Job completion as observed by polling | 29.27 s |
+| Distributed throughput | 28,531.05 matched pairs/s |
+
+This is one local run with one worker process and eight CSV partitions. The oracle validates this deterministic all-matching dataset; it is not a general independent implementation of every CSV reconciliation rule. Raw metrics: [`target/million-row-results-20261215-090140.json`](../target/million-row-results-20261215-090140.json). The reusable harness is [`scripts/tests/million-row-evaluation.ps1`](../scripts/tests/million-row-evaluation.ps1).
 
 ## Failure and Contract Scenarios
 
@@ -81,3 +104,21 @@ An initial contract-harness attempt exposed a helper bug: PowerShell treated an 
 - Accepted jobs and GridFS artifacts remain persisted because the application has no cleanup API; temporary CSV inputs are removed.
 - Peak resource usage, long-duration soak behavior, network partitions, host/container loss, and multi-node failure combinations were not measured.
 - PostgreSQL failover management, retention/cleanup, and production observability remain outside this test run.
+
+## Project Completion Assessment
+
+| README success criterion / planned phase | Status | Evidence or remaining work |
+|---|---|---|
+| Distributed CSV job submission and execution | Implemented | API, planner, coordinator, workers, PostgreSQL, RabbitMQ, GridFS; local contract and load checks passed |
+| At least 1,000,000 CSV rows and distributed/sequential result agreement | Partial pass | One million generated exact-match rows agreed with the independent sequential row oracle; broader large mixed-outcome datasets still need evaluation |
+| One, two, four, and eight workers | Not evaluated | The recorded million-row run used one worker process; scaling results are still needed |
+| Coordinator and worker recovery, fencing, duplicate delivery | Partial / unverified | Coordinator process failover and RabbitMQ outage were exercised; worker termination, stale-result rejection, duplicate delivery, and restart-with-in-flight-work still need explicit tests |
+| Full minimum failure matrix | Not complete | PostgreSQL/MongoDB failure, delayed heartbeat, slow/poison task, queue overload, and network delay/loss have not been evaluated |
+| Scheduling strategies and admission control (Phase 7) | Not implemented | FIFO/priority/least-loaded/capability-aware/fair-share scheduling, batching, queue limits, and admission control remain |
+| OCR/document and LLM workloads (Phase 7) | Not implemented | Only CSV reconciliation is currently built |
+| Metrics, traces, and dashboards | Not implemented | Structured application logs exist; metrics/tracing/dashboard evidence is absent |
+| Multi-node HA deployment | Not implemented | Local Compose uses single-node PostgreSQL, RabbitMQ, etcd, and MongoDB |
+| Continuous integration | Configured, hosted run pending | `.github/workflows/ci.yml` runs Maven verification and parses PowerShell harnesses; equivalent checks passed locally |
+| Final project deliverables | Partial | HLD/LLD, source, CSV flow, and benchmark evidence exist; ADRs, repeatable worker-scaling benchmarks, dashboards, and demonstration materials remain |
+
+Accordingly, the verified result is a **working distributed CSV core with a passing 1M-row local evaluation**, not completion of every roadmap item in `readme.md` or HA guarantees in the HLD.

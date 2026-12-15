@@ -432,6 +432,11 @@ etcd, start a second coordinator in another terminal with
 the elected leader. Explicit process environment values take precedence over
 `.env` values.
 
+Run `.\scripts\tests\million-row-evaluation.ps1` for the one-million-row
+sequential-oracle evaluation, or `.\scripts\stress-test.ps1` for the staged
+local load run. See the [reliability evaluation report](docs/reliability-test-report.md)
+for measured results, failure checks, and unverified project requirements.
+
 #### Core Phase 7: Scheduling, Workloads, and Extensions
 
 - Implement and evaluate FIFO, priority, least-loaded, capability-aware, and
