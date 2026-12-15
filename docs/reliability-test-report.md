@@ -52,7 +52,7 @@ The harness uploads two generated CSV files per stage, submits all jobs concurre
 
 Machine free memory was approximately 4.3 GB after the run. Resource usage was not sampled continuously during the load stages, so this report does not claim peak CPU or memory consumption.
 
-Raw stage metrics: [`target/stress-results-20261214-223916.json`](../target/stress-results-20261214-223916.json)
+Detailed stage metrics are recorded in [the project results](results.md).
 
 ### One-million-row acceptance
 
@@ -73,19 +73,19 @@ The generated bank and ledger inputs contained 1,000,000 identical, valid rows e
 | Job completion as observed by polling | 29.27 s |
 | Distributed throughput | 28,531.05 matched pairs/s |
 
-This is one local run with one worker process and eight CSV partitions. The oracle validates this deterministic all-matching dataset; it is not a general independent implementation of every CSV reconciliation rule. Raw metrics: [`target/million-row-results-20261215-090140.json`](../target/million-row-results-20261215-090140.json). The reusable harness is [`scripts/tests/million-row-evaluation.ps1`](../scripts/tests/million-row-evaluation.ps1).
+This is one local run with one worker process and eight CSV partitions. The oracle validates this deterministic all-matching dataset; it is not a general independent implementation of every CSV reconciliation rule. Detailed metrics are in [the project results](results.md); the reusable harness is [`scripts/tests/million-row-evaluation.ps1`](../scripts/tests/million-row-evaluation.ps1).
 
 The million-row runtime benchmark predates the generic workload registry and
 OCR changes. The latest source passes Maven verification, but the CSV runtime
 benchmark has not yet been rerun against the updated service processes.
 
-### OCR workload checks
+### OCR workload checks — pending
 
-The OCR planner and task handler are registered in the API/planner/worker
-paths. Unit tests cover embedded-text PDF extraction, scanned-PDF page
-rendering through a fake OCR engine, raster-image dispatch, invalid input,
-language validation, and size bounds. Tesseract is not installed on this host,
-so no real-engine recognition or distributed OCR job has been measured.
+OCR remains **pending acceptance**, as requested. The planner and task handler
+are present and have unit tests for embedded-text PDF extraction, scanned-PDF
+rendering through a fake OCR engine, raster-image handling, invalid input,
+language validation, and size bounds. Tesseract is not installed on this host;
+real-engine recognition and distributed OCR have not been measured.
 
 ### Local LLM workload checks
 
@@ -130,7 +130,7 @@ In the preceding local experiment, the primary coordinator on port 8081 was stop
 
 - Windows host; Docker daemon available; Node.js 24.20.0; Maven 3.10.2; JDK 25 compiling for Java 21.
 - Docker-backed PostgreSQL, MongoDB, RabbitMQ, and etcd were running as single local instances.
-- PowerShell parser validation passed for all 5 scripts/modules under `scripts`.
+- PowerShell parser validation passed for all 6 scripts/modules under `scripts`.
 - Maven Surefire reports: `target/surefire-reports/`.
 - Runnable API, outage, and load harnesses: [`scripts/tests/`](../scripts/tests/) and [`scripts/stress-test.ps1`](../scripts/stress-test.ps1).
 - The application and coordinator were already running for these checks; fresh-start duration was not measured.
@@ -155,11 +155,11 @@ An initial contract-harness attempt exposed a helper bug: PowerShell treated an 
 | Coordinator and worker recovery, fencing, duplicate delivery | Partial / unverified | Coordinator process failover and RabbitMQ outage were exercised; worker termination, stale-result rejection, duplicate delivery, and restart-with-in-flight-work still need explicit tests |
 | Full minimum failure matrix | Not complete | PostgreSQL/MongoDB failure, delayed heartbeat, slow/poison task, queue overload, and network delay/loss have not been evaluated |
 | Scheduling strategies and admission control (Phase 7) | Partial | FIFO, priority, and per-job fair-share dispatch are implemented; least-loaded/capability-aware worker selection, batching, queue limits, admission control, and runtime policy evaluation remain |
-| Workload registry and OCR/document support | Partial | API/planner/worker registrations are checked for consistency at startup; a PDF/image OCR path is implemented and unit-tested; actual Tesseract execution and distributed OCR remain unverified |
+| OCR/document workload acceptance | Pending | OCR code is present and unit-tested, but Tesseract execution and distributed OCR have not been verified |
 | Local LLM inference workload | Partial | Ollama JSON extraction is implemented and tested against a local HTTP stub; a real model run, distributed execution, model-aware worker capability, and batching remain unverified |
 | Metrics, traces, and dashboards | Not implemented | Structured application logs exist; metrics/tracing/dashboard evidence is absent |
 | Multi-node HA deployment | Not implemented | Local Compose uses single-node PostgreSQL, RabbitMQ, etcd, and MongoDB |
 | Continuous integration | Configured, hosted run pending | `.github/workflows/ci.yml` runs Maven verification and parses PowerShell harnesses; equivalent checks passed locally |
 | Final project deliverables | Partial | HLD/LLD, source, CSV flow, and benchmark evidence exist; ADRs, repeatable worker-scaling benchmarks, dashboards, and demonstration materials remain |
 
-Accordingly, the verified result remains a **working distributed CSV core with a passing pre-refactor 1M-row local evaluation**, plus unit-tested OCR, local-LLM, and scheduler-policy code. The million-row and failure metrics are not yet rerun against the latest source. This is not completion of every roadmap item in `readme.md`, runtime OCR/LLM sign-off, or HA guarantees in the HLD.
+Accordingly, the verified result remains a **working distributed CSV core with a passing pre-refactor 1M-row local evaluation**, plus unit-tested local-LLM and scheduler-policy code. OCR acceptance remains pending. The million-row and failure metrics are not yet rerun against the latest source. This is not completion of every roadmap item in `readme.md`, runtime LLM sign-off, or HA guarantees in the HLD. See [the detailed project results](results.md).
