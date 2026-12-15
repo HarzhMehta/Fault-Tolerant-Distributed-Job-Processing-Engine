@@ -3,6 +3,7 @@ package com.aglet.planner;
 import com.aglet.artifact.GridFsArtifactStore;
 import com.aglet.persistence.JobRepository;
 import com.aglet.persistence.PlannedTask;
+import com.aglet.workload.WorkloadTypes;
 import com.aglet.workload.csv.CsvPartitioner;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -25,11 +26,13 @@ import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-public final class CsvPlanner {
+public final class CsvPlanner implements WorkloadPlanner {
     private static final Logger LOGGER =
         Logger.getLogger(CsvPlanner.class.getName());
-    private static final String WORKLOAD_TYPE = "csv-transactions";
-    private static final String TASK_TYPE = "CSV_RECONCILE_PARTITION";
+    private static final String WORKLOAD_TYPE =
+        WorkloadTypes.CSV_TRANSACTIONS;
+    private static final String TASK_TYPE =
+        WorkloadTypes.CSV_RECONCILE_PARTITION;
     private static final int MAX_ATTEMPTS = 3;
 
     private final JobRepository jobRepository;
@@ -52,6 +55,12 @@ public final class CsvPlanner {
         this.partitionCount = partitionCount;
     }
 
+    @Override
+    public String workloadType() {
+        return WORKLOAD_TYPE;
+    }
+
+    @Override
     public void handle(String payload) throws SQLException {
         JsonNode event;
         try {

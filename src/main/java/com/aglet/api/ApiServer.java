@@ -8,6 +8,7 @@ import com.aglet.persistence.OutboxRepository;
 import com.aglet.persistence.JobSummary;
 import com.aglet.persistence.JobCancelStatus;
 import com.aglet.persistence.TaskSummary;
+import com.aglet.workload.WorkloadCatalog;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -20,7 +21,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
@@ -29,22 +30,37 @@ import java.util.logging.Logger;
 public final class ApiServer {
     private static final Logger LOGGER =
         Logger.getLogger(ApiServer.class.getName());
-    private static final String CSV_WORKLOAD = "csv-transactions";
     private static final int MAX_JSON_REQUEST_BYTES = 1_048_576;
 
     private final HttpServer server;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final JobRepository jobRepository;
     private final GridFsArtifactStore artifactStore;
+    private final WorkloadCatalog workloadCatalog;
 
     ApiServer(
         HttpServer server,
         JobRepository jobRepository,
         GridFsArtifactStore artifactStore
     ) {
+        this(
+            server,
+            jobRepository,
+            artifactStore,
+            WorkloadCatalog.builtIns()
+        );
+    }
+
+    ApiServer(
+        HttpServer server,
+        JobRepository jobRepository,
+        GridFsArtifactStore artifactStore,
+        WorkloadCatalog workloadCatalog
+    ) {
         this.server = server;
         this.jobRepository = jobRepository;
         this.artifactStore = artifactStore;
+        this.workloadCatalog = Objects.requireNonNull(workloadCatalog);
         server.createContext("/health", this::handleHealth);
         server.createContext("/jobs", this::handleJobs);
         server.createContext("/artifacts", this::handleArtifacts);
@@ -344,15 +360,20 @@ public final class ApiServer {
             return;
         }
 
-        if (!CSV_WORKLOAD.equals(request.workloadType())) {
+        var workload = workloadCatalog.find(request.workloadType());
+        if (workload.isEmpty()) {
             sendJson(exchange, 422, errorJson("Unsupported workloadType"));
             return;
         }
-        if (!request.artifactRefs().keySet().equals(Set.of("bankStatement", "ledger"))) {
+        if (!request.artifactRefs().keySet().equals(
+                workload.get().requiredArtifactRoles()
+            )) {
             sendJson(
                 exchange,
                 422,
-                errorJson("csv-transactions requires bankStatement and ledger artifactRefs")
+                errorJson(
+                    "artifactRefs do not match the roles required by workloadType"
+                )
             );
             return;
         }

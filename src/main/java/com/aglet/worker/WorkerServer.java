@@ -3,9 +3,8 @@ package com.aglet.worker;
 import com.aglet.artifact.GridFsArtifactStore;
 import com.aglet.messaging.RabbitMqPublisher;
 import com.aglet.persistence.TaskClaim;
-import com.aglet.workload.csv.CsvReconciliationTask;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mongodb.MongoException;
 import com.rabbitmq.client.Channel;
@@ -18,9 +17,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -52,6 +48,7 @@ public final class WorkerServer implements AutoCloseable {
     private final CoordinatorHttpClient coordinator;
     private final GridFsArtifactStore artifactStore;
     private final TaskResultPublisher resultPublisher;
+    private final WorkerTaskRegistry taskRegistry;
     private final TaskAssignmentParser assignmentParser =
         new TaskAssignmentParser();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -74,7 +71,8 @@ public final class WorkerServer implements AutoCloseable {
         GridFsArtifactStore artifactStore,
         TaskResultPublisher resultPublisher,
         Connection rabbitConnection,
-        Channel consumerChannel
+        Channel consumerChannel,
+        WorkerTaskRegistry taskRegistry
     ) {
         this.workerId = workerId;
         this.workerName = workerName;
@@ -83,6 +81,7 @@ public final class WorkerServer implements AutoCloseable {
         this.coordinator = coordinator;
         this.artifactStore = artifactStore;
         this.resultPublisher = resultPublisher;
+        this.taskRegistry = taskRegistry;
         this.rabbitConnection = rabbitConnection;
         this.consumerChannel = consumerChannel;
         taskExecutor = Executors.newFixedThreadPool(concurrency, runnable -> {
@@ -185,7 +184,8 @@ public final class WorkerServer implements AutoCloseable {
                 artifactStore,
                 resultPublisher,
                 connection,
-                channel
+                channel,
+                WorkerTaskRegistry.builtIns()
             );
         } catch (IOException | TimeoutException | RuntimeException e) {
             if (resultPublisher != null) {
@@ -396,12 +396,21 @@ public final class WorkerServer implements AutoCloseable {
             workDirectory = Files.createTempDirectory(
                 "aglet-task-" + claim.taskId() + "-"
             );
-            TaskOutcome outcome = executeCsvTask(claim, workDirectory);
+            WorkerTaskHandler handler = taskRegistry
+                .find(claim.taskType())
+                .orElseThrow(() -> new UnsupportedOperationException(
+                    "Unsupported task type: " + claim.taskType()
+                ));
+            TaskOutcome outcome = handler.execute(
+                claim,
+                workDirectory,
+                artifactStore
+            );
             if (leaseValid.get()) {
                 resultPublisher.publishSuccess(
                     claim,
                     outcome.counts(),
-                    List.of(outcome.outputArtifactRef())
+                    outcome.outputArtifactRefs()
                 );
             } else {
                 LOGGER.log(
@@ -442,76 +451,6 @@ public final class WorkerServer implements AutoCloseable {
             }
             cleanupAttempt(claim.attemptId());
         }
-    }
-
-    private TaskOutcome executeCsvTask(TaskClaim claim, Path workDirectory)
-        throws IOException {
-        if (!"CSV_RECONCILE_PARTITION".equals(claim.taskType())) {
-            throw new UnsupportedOperationException(
-                "Unsupported task type: " + claim.taskType()
-            );
-        }
-        Map<String, String> refs = parseInputArtifactRefs(
-            claim.inputArtifactRefsJson()
-        );
-        Path bankFile = workDirectory.resolve("bank.csv");
-        Path ledgerFile = workDirectory.resolve("ledger.csv");
-        Path resultFile = workDirectory.resolve("result.csv");
-        artifactStore.downloadTo(refs.get("bankStatement"), bankFile);
-        artifactStore.downloadTo(refs.get("ledger"), ledgerFile);
-        CsvReconciliationTask.Summary summary =
-            new CsvReconciliationTask().execute(bankFile, ledgerFile, resultFile);
-        String filename = "task-" + claim.taskId()
-            + "-attempt-" + claim.attemptNumber() + ".csv";
-        String artifactRef = artifactStore.upload(
-            resultFile,
-            filename,
-            "text/csv"
-        ).toHexString();
-        return new TaskOutcome(summary.counts(), artifactRef);
-    }
-
-    private Map<String, String> parseInputArtifactRefs(String json) {
-        try {
-            JsonNode refs = objectMapper.readTree(json);
-            if (refs == null || !refs.isArray()) {
-                throw new IllegalArgumentException(
-                    "Claim inputArtifactRefs must be an array."
-                );
-            }
-            Map<String, String> parsed = new HashMap<>();
-            for (JsonNode ref : refs) {
-                String role = requiredText(ref, "role");
-                String artifactRef = requiredText(ref, "artifactRef");
-                if (!Set.of("bankStatement", "ledger").contains(role)
-                        || parsed.putIfAbsent(role, artifactRef) != null) {
-                    throw new IllegalArgumentException(
-                        "Claim contains an unknown or duplicate artifact role."
-                    );
-                }
-            }
-            if (!parsed.keySet().equals(Set.of("bankStatement", "ledger"))) {
-                throw new IllegalArgumentException(
-                    "CSV task requires bankStatement and ledger artifacts."
-                );
-            }
-            return Map.copyOf(parsed);
-        } catch (IOException e) {
-            throw new IllegalArgumentException(
-                "Claim artifact references are not valid JSON.",
-                e
-            );
-        }
-    }
-
-    private String requiredText(JsonNode json, String field) {
-        JsonNode value = json == null ? null : json.get(field);
-        if (value == null || !value.isTextual() || value.asText().isBlank()) {
-            throw new IllegalArgumentException(
-                field + " must be a non-empty string."
-            );
-        }
-        return value.asText().trim();
     }
 
     private void renewLease(TaskClaim claim, AtomicBoolean leaseValid) {
@@ -563,7 +502,8 @@ public final class WorkerServer implements AutoCloseable {
 
     private ObjectNode workerCapabilities() {
         ObjectNode capabilities = objectMapper.createObjectNode();
-        capabilities.putArray("taskTypes").add("CSV_RECONCILE_PARTITION");
+        ArrayNode taskTypes = capabilities.putArray("taskTypes");
+        taskRegistry.taskTypes().stream().sorted().forEach(taskTypes::add);
         capabilities.put("concurrency", concurrency);
         return capabilities;
     }
@@ -745,8 +685,4 @@ public final class WorkerServer implements AutoCloseable {
         return value;
     }
 
-    private record TaskOutcome(
-        Map<String, Integer> counts,
-        String outputArtifactRef
-    ) { }
 }

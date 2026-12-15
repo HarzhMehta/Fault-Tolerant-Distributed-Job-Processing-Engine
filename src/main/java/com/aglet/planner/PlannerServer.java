@@ -3,7 +3,8 @@ package com.aglet.planner;
 import com.aglet.artifact.GridFsArtifactStore;
 import com.aglet.messaging.RabbitMqPublisher;
 import com.aglet.persistence.JobRepository;
-import com.rabbitmq.client.AMQP;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
@@ -12,6 +13,8 @@ import com.rabbitmq.client.Return;
 import com.rabbitmq.client.Delivery;
 
 import java.io.IOException;
+import java.sql.SQLException;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,7 +30,8 @@ public final class PlannerServer implements AutoCloseable {
     private final GridFsArtifactStore artifactStore;
     private final Connection connection;
     private final Channel channel;
-    private final CsvPlanner csvPlanner;
+    private final PlannerRegistry plannerRegistry;
+    private final ObjectMapper objectMapper = new ObjectMapper();
     private final AtomicReference<Return> returnedMessage =
         new AtomicReference<>();
 
@@ -35,12 +39,12 @@ public final class PlannerServer implements AutoCloseable {
         GridFsArtifactStore artifactStore,
         Connection connection,
         Channel channel,
-        CsvPlanner csvPlanner
+        PlannerRegistry plannerRegistry
     ) {
         this.artifactStore = artifactStore;
         this.connection = connection;
         this.channel = channel;
-        this.csvPlanner = csvPlanner;
+        this.plannerRegistry = plannerRegistry;
     }
 
     public static void main(String[] args) throws IOException, TimeoutException {
@@ -97,7 +101,7 @@ public final class PlannerServer implements AutoCloseable {
                 artifactStore,
                 connection,
                 channel,
-                csvPlanner
+                new PlannerRegistry(List.of(csvPlanner))
             );
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 try {
@@ -122,7 +126,7 @@ public final class PlannerServer implements AutoCloseable {
     private void start() throws IOException {
         DeliverCallback callback = (consumerTag, delivery) -> {
             try {
-                csvPlanner.handle(
+                handlePlanningMessage(
                     new String(delivery.getBody(), java.nio.charset.StandardCharsets.UTF_8)
                 );
                 channel.basicAck(delivery.getEnvelope().getDeliveryTag(), false);
@@ -155,6 +159,35 @@ public final class PlannerServer implements AutoCloseable {
             )
         );
         LOGGER.info("Planner is consuming CSV planning requests.");
+    }
+
+    private void handlePlanningMessage(String payload) throws SQLException {
+        JsonNode event;
+        try {
+            event = objectMapper.readTree(payload);
+        } catch (IOException e) {
+            throw new CsvPlanner.InvalidPlanningMessageException(
+                "Planning event is not valid JSON.",
+                e
+            );
+        }
+        JsonNode workloadTypeNode = event == null
+            ? null
+            : event.get("workloadType");
+        if (workloadTypeNode == null || !workloadTypeNode.isTextual()
+                || workloadTypeNode.asText().isBlank()) {
+            throw new CsvPlanner.InvalidPlanningMessageException(
+                "Planning event must include a workloadType."
+            );
+        }
+
+        WorkloadPlanner planner = plannerRegistry
+            .find(workloadTypeNode.asText().trim())
+            .orElseThrow(() -> new CsvPlanner.InvalidPlanningMessageException(
+                "No planner is registered for workloadType "
+                    + workloadTypeNode.asText().trim() + "."
+            ));
+        planner.handle(payload);
     }
 
     private void publishDeadLetter(Delivery delivery) throws IOException {
