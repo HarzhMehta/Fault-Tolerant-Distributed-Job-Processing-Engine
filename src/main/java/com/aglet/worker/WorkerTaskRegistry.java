@@ -34,7 +34,8 @@ public final class WorkerTaskRegistry {
         return new WorkerTaskRegistry(
             List.of(
                 new CsvReconciliationHandler(),
-                new OcrDocumentHandler()
+                new OcrDocumentHandler(),
+                new LlmExtractionHandler()
             )
         );
     }

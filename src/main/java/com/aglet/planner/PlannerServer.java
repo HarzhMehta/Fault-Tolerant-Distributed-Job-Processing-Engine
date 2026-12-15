@@ -100,8 +100,13 @@ public final class PlannerServer implements AutoCloseable {
                 integerEnvironmentOrDefault("AGLET_CSV_PARTITIONS", 8)
             );
             OcrPlanner ocrPlanner = new OcrPlanner(jobRepository);
+            LlmPlanner llmPlanner = new LlmPlanner(jobRepository);
             PlannerRegistry plannerRegistry =
-                new PlannerRegistry(List.of(csvPlanner, ocrPlanner));
+                new PlannerRegistry(List.of(
+                    csvPlanner,
+                    ocrPlanner,
+                    llmPlanner
+                ));
             WorkloadCatalog.builtIns().requirePlannerTypes(
                 plannerRegistry.workloadTypes()
             );

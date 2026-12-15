@@ -26,7 +26,10 @@ A fault-tolerant distributed job-processing engine written primarily in Java.
 
 A user submits a large piece of work called a *job*. Aglet divides the job into smaller **tasks**, distributes those tasks across multiple worker processes, tracks their execution, retries failures and combines the results.
 
-The first supported workload processes large CSV transaction files. A second built-in workload extracts text from individual PDF and raster-image artifacts using PDFBox and Tesseract; LLM inference remains a planned workload module.
+Built-in workloads process large CSV transaction files, extract text from PDF
+and raster-image artifacts with PDFBox/Tesseract, and extract structured JSON
+from text artifacts through a local Ollama model. Large-batch and
+model-aware inference remain planned extensions.
 
 This project has two goals:
 
@@ -420,12 +423,12 @@ HLD.
    ```
 
 The runner imports process settings from `.env` and uses Maven to compile and
-launch the selected entry point. The worker handles `CSV_RECONCILE_PARTITION`
-and `OCR_DOCUMENT` tasks. PDF text extraction uses PDFBox; scanned PDFs and
-raster images use Tesseract. Install Tesseract and the requested language data
-on every worker host. Set `AGLET_TESSERACT_COMMAND` if the executable is not on
-`PATH`; `AGLET_OCR_TIMEOUT_SECONDS` bounds each OCR process. Submit an OCR job
-with workload type `document-ocr`, artifact role `document`, and optional
+launch the selected entry point. The worker handles CSV, OCR, and local LLM
+tasks. PDF text extraction uses PDFBox; scanned PDFs and raster images use
+Tesseract. Install Tesseract and the requested language data on every worker
+host. Set `AGLET_TESSERACT_COMMAND` if the executable is not on `PATH`;
+`AGLET_OCR_TIMEOUT_SECONDS` bounds each OCR process. Submit an OCR job with
+workload type `document-ocr`, artifact role `document`, and optional
 `parameters.language` (a three-letter Tesseract code such as `eng`):
 
 ```json
@@ -433,6 +436,22 @@ with workload type `document-ocr`, artifact role `document`, and optional
   "workloadType": "document-ocr",
   "parameters": { "language": "eng" },
   "artifactRefs": { "document": "<uploaded-artifact-id>" }
+}
+```
+
+For local LLM extraction, install Ollama on each worker host, start its server,
+and pull the configured model (default `gemma3:1b`). `AGLET_OLLAMA_URL`,
+`AGLET_OLLAMA_MODEL`, and `AGLET_OLLAMA_TIMEOUT_SECONDS` configure the local
+Ollama endpoint, model, and request timeout. The `llm-extraction` workload
+accepts one UTF-8 text artifact up to 100 KB and an `instruction` parameter,
+then stores a validated JSON-object result in GridFS. An OCR output artifact can be supplied
+as this workload's `text` input:
+
+```json
+{
+  "workloadType": "llm-extraction",
+  "parameters": { "instruction": "Extract the invoice number and total" },
+  "artifactRefs": { "text": "<uploaded-artifact-id>" }
 }
 ```
 

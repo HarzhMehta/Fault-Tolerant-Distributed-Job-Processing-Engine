@@ -6,6 +6,8 @@ public final class WorkloadTypes {
         "CSV_RECONCILE_PARTITION";
     public static final String DOCUMENT_OCR = "document-ocr";
     public static final String OCR_DOCUMENT = "OCR_DOCUMENT";
+    public static final String LLM_EXTRACTION = "llm-extraction";
+    public static final String LLM_EXTRACT_JSON = "LLM_EXTRACT_JSON";
 
     private WorkloadTypes() { }
 }

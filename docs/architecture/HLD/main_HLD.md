@@ -13,10 +13,11 @@ Aglet is a Java job-processing platform. A client submits a workload request;
 Aglet turns it into a task DAG, executes eligible tasks in separate worker
 processes, recovers from failures, and exposes durable job status and results.
 
-The built-in workloads are CSV transaction processing and document OCR. The
-engine's job, task, messaging, scheduling, persistence, retry, and recovery
-mechanisms are generic. Workload-specific planners and handlers are built into
-Aglet; users do not upload executable code.
+The built-in workloads are CSV transaction processing, document OCR, and
+local-model JSON extraction. The engine's job, task, messaging, scheduling,
+persistence, retry, and recovery mechanisms are generic. Workload-specific
+planners and handlers are built into Aglet; users do not upload executable
+code.
 
 The current deployment/evaluation target is local Docker. The architecture
 includes HA behavior to learn and test, but numeric capacity and failover-time
@@ -77,6 +78,9 @@ The design direction is:
 - For `document-ocr`, `artifactRefs` maps `document` to one previously
   uploaded PDF or raster-image artifact; optional `parameters.language`
   selects Tesseract language data and defaults to `eng`.
+- For `llm-extraction`, `artifactRefs` maps `text` to one previously uploaded
+  UTF-8 text artifact and `parameters.instruction` describes the desired
+  extraction. The worker sends this content to its configured Ollama endpoint.
 - `GET /jobs/{jobId}`: read generic job/task execution status.
 - A result query returns result metadata and artifact references, not large
   file contents.
@@ -128,6 +132,16 @@ otherwise. PNG, JPEG, GIF, BMP, and TIFF inputs are sent directly to Tesseract.
 The worker bounds input size, PDF page count, extracted text size, and each
 Tesseract process duration. Tesseract and the requested language data must be
 installed on every worker host; text-based PDFs do not require Tesseract.
+
+### 4.5 Local LLM extraction workload
+
+The LLM workload accepts one UTF-8 text artifact up to 100 KB and a bounded
+extraction instruction, then creates one task. The worker calls the configured Ollama
+`/api/chat` endpoint with streaming disabled and JSON output requested. It
+accepts only a JSON-object response and stores it as an output artifact. The
+default endpoint is local (`127.0.0.1:11434`) with the `gemma3:1b` model;
+Ollama and the selected model must be available to each worker. Inference
+quality is model-dependent and is not certified by the job engine.
 
 ## 5. Task scheduling and worker execution
 

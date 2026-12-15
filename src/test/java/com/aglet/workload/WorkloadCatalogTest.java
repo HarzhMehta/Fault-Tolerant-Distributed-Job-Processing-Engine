@@ -37,6 +37,16 @@ class WorkloadCatalogTest {
     }
 
     @Test
+    void builtInsDeclareLlmTextInputRole() {
+        WorkloadDescriptor workload = WorkloadCatalog.builtIns()
+            .find(WorkloadTypes.LLM_EXTRACTION)
+            .orElseThrow();
+
+        assertEquals(Set.of("text"), workload.requiredArtifactRoles());
+        assertEquals(Set.of(WorkloadTypes.LLM_EXTRACT_JSON), workload.taskTypes());
+    }
+
+    @Test
     void rejectsPlannerAndWorkerRegistrationsThatDriftFromCatalog() {
         WorkloadCatalog catalog = WorkloadCatalog.builtIns();
 
@@ -52,11 +62,13 @@ class WorkloadCatalogTest {
         );
         catalog.requirePlannerTypes(Set.of(
             WorkloadTypes.CSV_TRANSACTIONS,
-            WorkloadTypes.DOCUMENT_OCR
+            WorkloadTypes.DOCUMENT_OCR,
+            WorkloadTypes.LLM_EXTRACTION
         ));
         catalog.requireTaskTypes(Set.of(
             WorkloadTypes.CSV_RECONCILE_PARTITION,
-            WorkloadTypes.OCR_DOCUMENT
+            WorkloadTypes.OCR_DOCUMENT,
+            WorkloadTypes.LLM_EXTRACT_JSON
         ));
     }
 

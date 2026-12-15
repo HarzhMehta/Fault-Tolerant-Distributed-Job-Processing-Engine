@@ -14,9 +14,10 @@ This design describes how the distributed core should preserve its invariants
 across service and process boundaries. It does not replace the completed
 single-process Stage 1 prototype or prescribe its classes.
 
-CSV reconciliation and document OCR are built-in workload modules. The engine
-operates on generic jobs, task types, dependency edges, attempts, leases, and
-artifact references; it does not interpret workload-specific results.
+CSV reconciliation, document OCR, and local-model JSON extraction are built-in
+workload modules. The engine operates on generic jobs, task types, dependency
+edges, attempts, leases, and artifact references; it does not interpret
+workload-specific results.
 
 The initial CSV workload reconciles a bank-statement artifact against a
 ledger artifact. Both inputs use the same `transaction_id` or `utr_number`
@@ -30,6 +31,12 @@ PDFs use PDFBox extraction; scanned PDF pages are rendered and sent to
 Tesseract, while raster images go directly to Tesseract. The optional
 `language` parameter defaults to `eng`; each worker must have Tesseract and the
 requested language data installed.
+
+The LLM workload consumes a UTF-8 text artifact up to 100 KB plus an extraction
+instruction, calls the configured local Ollama chat endpoint with JSON mode,
+and stores a validated JSON object. The initial implementation handles one
+artifact per job; batching, model-aware worker selection, and model caching
+remain extensions.
 
 ## 2. Logical modules
 

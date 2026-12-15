@@ -37,6 +37,11 @@ public final class WorkloadCatalog {
                 WorkloadTypes.DOCUMENT_OCR,
                 Set.of("document"),
                 Set.of(WorkloadTypes.OCR_DOCUMENT)
+            ),
+            new WorkloadDescriptor(
+                WorkloadTypes.LLM_EXTRACTION,
+                Set.of("text"),
+                Set.of(WorkloadTypes.LLM_EXTRACT_JSON)
             )
         ));
     }
