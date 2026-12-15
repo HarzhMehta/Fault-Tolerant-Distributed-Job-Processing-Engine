@@ -3,6 +3,7 @@ package com.aglet.planner;
 import com.aglet.artifact.GridFsArtifactStore;
 import com.aglet.messaging.RabbitMqPublisher;
 import com.aglet.persistence.JobRepository;
+import com.aglet.workload.WorkloadCatalog;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rabbitmq.client.Channel;
@@ -99,11 +100,16 @@ public final class PlannerServer implements AutoCloseable {
                 integerEnvironmentOrDefault("AGLET_CSV_PARTITIONS", 8)
             );
             OcrPlanner ocrPlanner = new OcrPlanner(jobRepository);
+            PlannerRegistry plannerRegistry =
+                new PlannerRegistry(List.of(csvPlanner, ocrPlanner));
+            WorkloadCatalog.builtIns().requirePlannerTypes(
+                plannerRegistry.workloadTypes()
+            );
             PlannerServer server = new PlannerServer(
                 artifactStore,
                 connection,
                 channel,
-                new PlannerRegistry(List.of(csvPlanner, ocrPlanner))
+                plannerRegistry
             );
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 try {

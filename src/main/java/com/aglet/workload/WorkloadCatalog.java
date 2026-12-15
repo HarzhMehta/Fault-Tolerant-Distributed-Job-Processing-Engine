@@ -1,9 +1,12 @@
 package com.aglet.workload;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 public final class WorkloadCatalog {
     private final Map<String, WorkloadDescriptor> workloads;
@@ -27,16 +30,61 @@ public final class WorkloadCatalog {
         return new WorkloadCatalog(java.util.List.of(
             new WorkloadDescriptor(
                 WorkloadTypes.CSV_TRANSACTIONS,
-                java.util.Set.of("bankStatement", "ledger")
+                Set.of("bankStatement", "ledger"),
+                Set.of(WorkloadTypes.CSV_RECONCILE_PARTITION)
             ),
             new WorkloadDescriptor(
                 WorkloadTypes.DOCUMENT_OCR,
-                java.util.Set.of("document")
+                Set.of("document"),
+                Set.of(WorkloadTypes.OCR_DOCUMENT)
             )
         ));
     }
 
     public Optional<WorkloadDescriptor> find(String workloadType) {
         return Optional.ofNullable(workloads.get(workloadType));
+    }
+
+    public void requirePlannerTypes(Set<String> registeredPlannerTypes) {
+        requireExactMatch(
+            "planner",
+            workloads.keySet(),
+            registeredPlannerTypes
+        );
+    }
+
+    public void requireTaskTypes(Set<String> registeredTaskTypes) {
+        Set<String> expectedTaskTypes = new HashSet<>();
+        for (WorkloadDescriptor descriptor : workloads.values()) {
+            expectedTaskTypes.addAll(descriptor.taskTypes());
+        }
+        requireExactMatch(
+            "worker task handler",
+            expectedTaskTypes,
+            registeredTaskTypes
+        );
+    }
+
+    private void requireExactMatch(
+        String registrationType,
+        Set<String> expected,
+        Set<String> actual
+    ) {
+        if (actual == null) {
+            throw new IllegalStateException(
+                "Registered " + registrationType + " types must not be null."
+            );
+        }
+        Set<String> missing = new TreeSet<>(expected);
+        missing.removeAll(actual);
+        Set<String> unexpected = new TreeSet<>(actual);
+        unexpected.removeAll(expected);
+        if (!missing.isEmpty() || !unexpected.isEmpty()) {
+            throw new IllegalStateException(
+                "Workload catalog and " + registrationType
+                    + " registrations differ; missing=" + missing
+                    + ", unexpected=" + unexpected + "."
+            );
+        }
     }
 }

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,6 +18,7 @@ class PlannerRegistryTest {
 
         assertEquals(planner, registry.find("example").orElseThrow());
         assertTrue(registry.find("unknown").isEmpty());
+        assertEquals(Set.of("example"), registry.workloadTypes());
     }
 
     @Test

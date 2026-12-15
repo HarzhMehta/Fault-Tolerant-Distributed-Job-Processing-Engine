@@ -20,6 +20,10 @@ class WorkloadCatalogTest {
             Set.of("bankStatement", "ledger"),
             workload.requiredArtifactRoles()
         );
+        assertEquals(
+            Set.of(WorkloadTypes.CSV_RECONCILE_PARTITION),
+            workload.taskTypes()
+        );
     }
 
     @Test
@@ -29,13 +33,39 @@ class WorkloadCatalogTest {
             .orElseThrow();
 
         assertEquals(Set.of("document"), workload.requiredArtifactRoles());
+        assertEquals(Set.of(WorkloadTypes.OCR_DOCUMENT), workload.taskTypes());
+    }
+
+    @Test
+    void rejectsPlannerAndWorkerRegistrationsThatDriftFromCatalog() {
+        WorkloadCatalog catalog = WorkloadCatalog.builtIns();
+
+        assertThrows(
+            IllegalStateException.class,
+            () -> catalog.requirePlannerTypes(Set.of(WorkloadTypes.CSV_TRANSACTIONS))
+        );
+        assertThrows(
+            IllegalStateException.class,
+            () -> catalog.requireTaskTypes(
+                Set.of(WorkloadTypes.CSV_RECONCILE_PARTITION)
+            )
+        );
+        catalog.requirePlannerTypes(Set.of(
+            WorkloadTypes.CSV_TRANSACTIONS,
+            WorkloadTypes.DOCUMENT_OCR
+        ));
+        catalog.requireTaskTypes(Set.of(
+            WorkloadTypes.CSV_RECONCILE_PARTITION,
+            WorkloadTypes.OCR_DOCUMENT
+        ));
     }
 
     @Test
     void rejectsDuplicateWorkloadTypes() {
         WorkloadDescriptor descriptor = new WorkloadDescriptor(
             "csv-transactions",
-            Set.of("bankStatement", "ledger")
+            Set.of("bankStatement", "ledger"),
+            Set.of("csv-task")
         );
 
         assertThrows(
@@ -48,7 +78,7 @@ class WorkloadCatalogTest {
     void descriptorCopiesItsArtifactRoles() {
         var roles = new java.util.HashSet<>(Set.of("input"));
         WorkloadDescriptor descriptor =
-            new WorkloadDescriptor("example", roles);
+            new WorkloadDescriptor("example", roles, Set.of("example-task"));
         roles.add("unexpected");
 
         assertTrue(descriptor.requiredArtifactRoles().contains("input"));

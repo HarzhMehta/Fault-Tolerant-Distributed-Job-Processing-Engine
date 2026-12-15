@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public final class PlannerRegistry {
     private final Map<String, WorkloadPlanner> planners;
@@ -28,5 +29,9 @@ public final class PlannerRegistry {
 
     public Optional<WorkloadPlanner> find(String workloadType) {
         return Optional.ofNullable(planners.get(workloadType));
+    }
+
+    public Set<String> workloadTypes() {
+        return planners.keySet();
     }
 }

@@ -9,7 +9,7 @@
 | Check | Result | Evidence |
 |---|---|---|
 | Application readiness | PASS | API `/health` and coordinator `:8082/health` returned HTTP 200 |
-| Full Java build and unit tests | PASS | Latest `mvn --batch-mode --no-transfer-progress verify`; exit code 0; 37 tests across 14 test classes, no failures/errors/skips |
+| Full Java build and unit tests | PASS | Latest `mvn --batch-mode --no-transfer-progress verify`; exit code 0; 38 tests across 14 test classes, no failures/errors/skips |
 | PowerShell harness syntax | PASS | 6 scripts/modules parsed without errors |
 | API contract and persistence | PASS | Exit code 0; invalid request 400, invalid token 401, job read-back and successful reconciliation |
 | RabbitMQ outage and outbox recovery | PASS | Exit code 0; job persisted while broker was stopped, then succeeded after broker recovery |
@@ -127,7 +127,7 @@ An initial contract-harness attempt exposed a helper bug: PowerShell treated an 
 | Coordinator and worker recovery, fencing, duplicate delivery | Partial / unverified | Coordinator process failover and RabbitMQ outage were exercised; worker termination, stale-result rejection, duplicate delivery, and restart-with-in-flight-work still need explicit tests |
 | Full minimum failure matrix | Not complete | PostgreSQL/MongoDB failure, delayed heartbeat, slow/poison task, queue overload, and network delay/loss have not been evaluated |
 | Scheduling strategies and admission control (Phase 7) | Not implemented | FIFO/priority/least-loaded/capability-aware/fair-share scheduling, batching, queue limits, and admission control remain |
-| Workload registry and OCR/document support | Partial | Generic API/planner/worker registries and a PDF/image OCR path are implemented and unit-tested; actual Tesseract execution and distributed OCR remain unverified |
+| Workload registry and OCR/document support | Partial | API/planner/worker registrations are checked for consistency at startup; a PDF/image OCR path is implemented and unit-tested; actual Tesseract execution and distributed OCR remain unverified |
 | LLM inference workload (Phase 7) | Not implemented | No LLM client, inference planner, or model-aware worker capability is implemented |
 | Metrics, traces, and dashboards | Not implemented | Structured application logs exist; metrics/tracing/dashboard evidence is absent |
 | Multi-node HA deployment | Not implemented | Local Compose uses single-node PostgreSQL, RabbitMQ, etcd, and MongoDB |

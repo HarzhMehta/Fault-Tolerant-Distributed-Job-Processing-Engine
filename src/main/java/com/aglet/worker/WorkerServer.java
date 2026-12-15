@@ -3,6 +3,7 @@ package com.aglet.worker;
 import com.aglet.artifact.GridFsArtifactStore;
 import com.aglet.messaging.RabbitMqPublisher;
 import com.aglet.persistence.TaskClaim;
+import com.aglet.workload.WorkloadCatalog;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -175,6 +176,10 @@ public final class WorkerServer implements AutoCloseable {
             connection = factory.newConnection("aglet-worker-" + workerId);
             Channel channel = connection.createChannel();
             declareQueues(channel);
+            WorkerTaskRegistry taskRegistry = WorkerTaskRegistry.builtIns();
+            WorkloadCatalog.builtIns().requireTaskTypes(
+                taskRegistry.taskTypes()
+            );
             return new WorkerServer(
                 workerId,
                 workerName,
@@ -185,7 +190,7 @@ public final class WorkerServer implements AutoCloseable {
                 resultPublisher,
                 connection,
                 channel,
-                WorkerTaskRegistry.builtIns()
+                taskRegistry
             );
         } catch (IOException | TimeoutException | RuntimeException e) {
             if (resultPublisher != null) {
