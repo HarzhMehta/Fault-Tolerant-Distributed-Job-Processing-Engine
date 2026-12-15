@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -25,18 +26,35 @@ public final class CoordinatorRepository {
     private final String jdbcUrl;
     private final String username;
     private final String password;
+    private final SchedulerPolicy schedulerPolicy;
 
     public CoordinatorRepository(String jdbcUrl, String username, String password) {
+        this(jdbcUrl, username, password, SchedulerPolicy.PRIORITY);
+    }
+
+    public CoordinatorRepository(
+        String jdbcUrl,
+        String username,
+        String password,
+        SchedulerPolicy schedulerPolicy
+    ) {
         this.jdbcUrl = jdbcUrl;
         this.username = username;
         this.password = password;
+        this.schedulerPolicy = Objects.requireNonNull(
+            schedulerPolicy,
+            "schedulerPolicy"
+        );
     }
 
     public static CoordinatorRepository fromEnvironment() {
         return new CoordinatorRepository(
             requiredEnvironmentVariable("AGLET_DB_URL"),
             requiredEnvironmentVariable("AGLET_DB_USER"),
-            requiredEnvironmentVariable("AGLET_DB_PASSWORD")
+            requiredEnvironmentVariable("AGLET_DB_PASSWORD"),
+            SchedulerPolicy.parse(
+                System.getenv("AGLET_SCHEDULER_POLICY")
+            )
         );
     }
 
@@ -386,32 +404,11 @@ public final class CoordinatorRepository {
         }
     }
 
-    private static List<DispatchCandidate> lockDispatchCandidates(
+    private List<DispatchCandidate> lockDispatchCandidates(
         Connection connection,
         int batchSize
     ) throws SQLException {
-        String sql = """
-            SELECT task.id, task.job_id, task.task_type, task.parameters::text,
-                   task.input_artifact_refs::text, task.assignment_generation
-            FROM tasks AS task
-            JOIN jobs AS job ON job.id = task.job_id
-            WHERE task.status IN ('PENDING', 'RETRY_WAIT')
-              AND task.next_attempt_at <= now()
-              AND task.assignment_generation <= task.attempt_count
-              AND job.status IN ('QUEUED', 'RUNNING')
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM task_dependencies AS dependency
-                  JOIN tasks AS predecessor
-                    ON predecessor.id = dependency.depends_on_task_id
-                   AND predecessor.job_id = dependency.job_id
-                  WHERE dependency.task_id = task.id
-                    AND predecessor.status <> 'SUCCEEDED'
-              )
-            ORDER BY task.priority DESC, task.created_at, task.id
-            LIMIT ?
-            FOR UPDATE OF task SKIP LOCKED
-            """;
+        String sql = dispatchCandidatesSql();
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, batchSize);
             try (ResultSet resultSet = statement.executeQuery()) {
@@ -429,6 +426,79 @@ public final class CoordinatorRepository {
                 return candidates;
             }
         }
+    }
+
+    private String dispatchCandidatesSql() {
+        if (schedulerPolicy == SchedulerPolicy.FAIR_SHARE) {
+            return """
+                WITH eligible_tasks AS (
+                    SELECT task.id, task.job_id, task.priority, task.created_at,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY task.job_id
+                               ORDER BY task.priority DESC, task.created_at, task.id
+                           ) AS job_rank,
+                           (
+                               SELECT COUNT(*)
+                               FROM tasks AS in_flight
+                               WHERE in_flight.job_id = task.job_id
+                                 AND (
+                                     in_flight.status = 'RUNNING'
+                                     OR (
+                                         in_flight.status IN ('PENDING', 'RETRY_WAIT')
+                                         AND in_flight.assignment_generation
+                                             > in_flight.attempt_count
+                                     )
+                                 )
+                           ) AS outstanding_tasks
+                    FROM tasks AS task
+                    JOIN jobs AS job ON job.id = task.job_id
+                    WHERE task.status IN ('PENDING', 'RETRY_WAIT')
+                      AND task.next_attempt_at <= now()
+                      AND task.assignment_generation <= task.attempt_count
+                      AND job.status IN ('QUEUED', 'RUNNING')
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM task_dependencies AS dependency
+                          JOIN tasks AS predecessor
+                            ON predecessor.id = dependency.depends_on_task_id
+                           AND predecessor.job_id = dependency.job_id
+                          WHERE dependency.task_id = task.id
+                            AND predecessor.status <> 'SUCCEEDED'
+                      )
+                )
+                SELECT task.id, task.job_id, task.task_type, task.parameters::text,
+                       task.input_artifact_refs::text, task.assignment_generation
+                FROM eligible_tasks AS eligible
+                JOIN tasks AS task ON task.id = eligible.id
+                ORDER BY eligible.job_rank, eligible.outstanding_tasks,
+                         task.priority DESC, task.created_at, task.id
+                LIMIT ?
+                FOR UPDATE OF task SKIP LOCKED
+                """;
+        }
+
+        return """
+            SELECT task.id, task.job_id, task.task_type, task.parameters::text,
+                   task.input_artifact_refs::text, task.assignment_generation
+            FROM tasks AS task
+            JOIN jobs AS job ON job.id = task.job_id
+            WHERE task.status IN ('PENDING', 'RETRY_WAIT')
+              AND task.next_attempt_at <= now()
+              AND task.assignment_generation <= task.attempt_count
+              AND job.status IN ('QUEUED', 'RUNNING')
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM task_dependencies AS dependency
+                  JOIN tasks AS predecessor
+                    ON predecessor.id = dependency.depends_on_task_id
+                   AND predecessor.job_id = dependency.job_id
+                  WHERE dependency.task_id = task.id
+                    AND predecessor.status <> 'SUCCEEDED'
+              )
+            ORDER BY %s
+            LIMIT ?
+            FOR UPDATE OF task SKIP LOCKED
+            """.formatted(schedulerPolicy.orderByClause());
     }
 
     private static void updateAssignmentGeneration(
@@ -720,7 +790,7 @@ public final class CoordinatorRepository {
         }
     }
 
-    private static int dispatchReadyTasks(
+    private int dispatchReadyTasks(
         Connection connection,
         int batchSize
     ) throws SQLException {

@@ -471,6 +471,10 @@ sequential-oracle evaluation, or `.\scripts\stress-test.ps1` for the staged
 local load run. See the [reliability evaluation report](docs/reliability-test-report.md)
 for measured results, failure checks, and unverified project requirements.
 
+Set `AGLET_SCHEDULER_POLICY` to `FIFO`, `PRIORITY` (the default), or
+`FAIR_SHARE`. Fair-share interleaves eligible tasks by job within each dispatch
+batch; it does not yet select workers by load or capabilities.
+
 #### Core Phase 7: Scheduling, Workloads, and Extensions
 
 - Implement and evaluate FIFO, priority, least-loaded, capability-aware, and
