@@ -9,7 +9,7 @@
 | Check | Result | Evidence |
 |---|---|---|
 | Application readiness | PASS | API `/health` and coordinator `:8082/health` returned HTTP 200 |
-| Full Java build and unit tests | PASS | Latest `mvn --batch-mode --no-transfer-progress verify`; exit code 0; 48 tests across 18 test classes, no failures/errors/skips |
+| Full Java build and unit tests | PASS | Latest `mvn --batch-mode --no-transfer-progress verify`; exit code 0; 51 tests across 19 test classes, no failures/errors/skips |
 | PowerShell harness syntax | PASS | 6 scripts/modules parsed without errors |
 | API contract and persistence | PASS | Exit code 0; invalid request 400, invalid token 401, job read-back and successful reconciliation |
 | RabbitMQ outage and outbox recovery | PASS | Exit code 0; job persisted while broker was stopped, then succeeded after broker recovery |
@@ -17,6 +17,26 @@
 | Million-row acceptance | PASS | Exit code 0; 1,000,000 distributed matches agreed with a sequential exact-row oracle |
 | Coordinator process failover | PASS | Prior local experiment: worker completed an 8-task job after primary coordinator stopped and standby became leader |
 | Browser E2E | N/A | API/messaging service; no browser UI |
+
+## Current Development Status
+
+The latest committed implementation includes:
+
+- Generic workload catalog and planner/worker handler registries.
+- Document OCR for embedded-text PDFs, scanned PDFs, and supported raster images.
+- Local Ollama JSON-extraction workload.
+- Configurable FIFO, priority, and per-job fair-share task dispatch; priority
+  remains the default.
+
+The current-source Maven verification passed with 51 tests across 19 test
+classes. The FIFO/priority/fair-share code is compile- and unit-tested, but
+policy ordering has not yet been measured against a freshly started runtime.
+Least-loaded and capability-aware worker selection, batching, queue limits,
+and admission control remain unimplemented.
+
+The Java services previously listening on ports 8080 and 8082 predate these
+changes. They have not been restarted, so all runtime metrics below are
+historical baselines and do not verify the latest source.
 
 ## Staged Load Results
 
@@ -134,7 +154,7 @@ An initial contract-harness attempt exposed a helper bug: PowerShell treated an 
 | One, two, four, and eight workers | Not evaluated | The recorded million-row run used one worker process; scaling results are still needed |
 | Coordinator and worker recovery, fencing, duplicate delivery | Partial / unverified | Coordinator process failover and RabbitMQ outage were exercised; worker termination, stale-result rejection, duplicate delivery, and restart-with-in-flight-work still need explicit tests |
 | Full minimum failure matrix | Not complete | PostgreSQL/MongoDB failure, delayed heartbeat, slow/poison task, queue overload, and network delay/loss have not been evaluated |
-| Scheduling strategies and admission control (Phase 7) | Not implemented | FIFO/priority/least-loaded/capability-aware/fair-share scheduling, batching, queue limits, and admission control remain |
+| Scheduling strategies and admission control (Phase 7) | Partial | FIFO, priority, and per-job fair-share dispatch are implemented; least-loaded/capability-aware worker selection, batching, queue limits, admission control, and runtime policy evaluation remain |
 | Workload registry and OCR/document support | Partial | API/planner/worker registrations are checked for consistency at startup; a PDF/image OCR path is implemented and unit-tested; actual Tesseract execution and distributed OCR remain unverified |
 | Local LLM inference workload | Partial | Ollama JSON extraction is implemented and tested against a local HTTP stub; a real model run, distributed execution, model-aware worker capability, and batching remain unverified |
 | Metrics, traces, and dashboards | Not implemented | Structured application logs exist; metrics/tracing/dashboard evidence is absent |
@@ -142,4 +162,4 @@ An initial contract-harness attempt exposed a helper bug: PowerShell treated an 
 | Continuous integration | Configured, hosted run pending | `.github/workflows/ci.yml` runs Maven verification and parses PowerShell harnesses; equivalent checks passed locally |
 | Final project deliverables | Partial | HLD/LLD, source, CSV flow, and benchmark evidence exist; ADRs, repeatable worker-scaling benchmarks, dashboards, and demonstration materials remain |
 
-Accordingly, the verified result remains a **working distributed CSV core with a passing pre-refactor 1M-row local evaluation**, plus newly unit-tested OCR and local-LLM workload code. This is not completion of every roadmap item in `readme.md`, runtime OCR/LLM sign-off, or HA guarantees in the HLD.
+Accordingly, the verified result remains a **working distributed CSV core with a passing pre-refactor 1M-row local evaluation**, plus unit-tested OCR, local-LLM, and scheduler-policy code. The million-row and failure metrics are not yet rerun against the latest source. This is not completion of every roadmap item in `readme.md`, runtime OCR/LLM sign-off, or HA guarantees in the HLD.
